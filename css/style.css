@@ -1223,28 +1223,31 @@ textarea {
 
 @media (min-width: 768px) {
   body {
-    padding-bottom: 0;
+    padding-bottom: calc(var(--bottom-nav-h) + 36px);
   }
 
   h1 { font-size: 2rem; }
 
-  /* เมนูกลับขึ้นไปอยู่บน header */
+  /* คงแถบเมนูไว้ด้านล่างทุกขนาดหน้าจอ (จอใหญ่แสดงเป็นแถบลอยโค้งมนตรงกลางด้านล่าง) */
   .nav-links {
-    position: static;
-    display: flex;
-    gap: var(--space-xs);
-    border-top: none;
-    padding: 0;
-    background: transparent;
+    left: 50%;
+    right: auto;
+    bottom: 16px;
+    transform: translateX(-50%);
+    width: min(560px, calc(100% - 32px));
+    padding: 4px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 10px 30px rgba(31, 36, 33, 0.12);
   }
 
   .nav-link {
-    flex-direction: row;
-    gap: 6px;
-    height: 40px;
-    padding: 0 12px;
-    border-radius: var(--radius-sm);
-    font-size: 0.9rem;
+    height: 54px;
+    border-radius: var(--radius-pill);
+    font-size: 0.78rem;
   }
 
   .nav-link.active {
@@ -1252,7 +1255,7 @@ textarea {
   }
 
   .fab {
-    bottom: var(--space-lg);
+    bottom: 20px;
     right: var(--space-lg);
   }
 
@@ -1609,4 +1612,143 @@ textarea {
   .receipt-meta-row input[type="date"] {
     grid-column: 1 / -1;
   }
+}
+
+/* ============ Phase 3: Shopping List, Expense Split & PromptPay ============ */
+
+.page-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.restock-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: var(--space-md);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--navy-100);
+  border-radius: var(--radius-sm);
+  color: var(--navy-900);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.restock-toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shopping-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.shopping-row input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  accent-color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.shopping-row.is-checked {
+  opacity: 0.65;
+}
+
+.shopping-row.is-checked strong {
+  text-decoration: line-through;
+}
+
+.shopping-row-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.shopping-row-body strong {
+  display: block;
+  font-size: 0.98rem;
+  overflow-wrap: anywhere;
+}
+
+.shopping-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 0.84rem;
+  color: var(--color-text-muted);
+}
+
+.shopping-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.settlement-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.settlement-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+  background: var(--color-surface-warm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.settlement-amount {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.promptpay-output {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  background: var(--color-surface-warm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.promptpay-output canvas {
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.receipt-price-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.receipt-split-select {
+  width: auto;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 0.85rem;
 }

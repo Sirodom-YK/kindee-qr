@@ -51,6 +51,22 @@
       <input type="file" id="label-photo-camera" accept="image/*" capture="environment" style="display:none;">
       <input type="file" id="label-photo-file" accept="image/*" style="display:none;">
     </section>
+
+    <section id="receipt-upload" class="card">
+      <h2 class="section-title"><i data-icon="file-text"></i>ถ่ายใบเสร็จทั้งบิล (นำเข้ายกชุด)</h2>
+      <p class="text-muted">
+        ถ่ายรูปใบเสร็จร้านสะดวกซื้อหรือซูเปอร์มาร์เก็ต (เช่น 7-Eleven, Lotus's, Big C)
+        AI จะแยกรายการสินค้า จำนวน ราคา และประมาณวันหมดอายุให้นำเข้าของในบ้านทีเดียวหลายชิ้น
+      </p>
+      <div class="hero-actions">
+        <label class="btn btn-primary" for="scan-receipt-camera"><i data-icon="camera"></i>ถ่ายรูปใบเสร็จ</label>
+        <label class="btn btn-secondary" for="scan-receipt-file"><i data-icon="image"></i>เลือกจากเครื่อง</label>
+      </div>
+      <input type="file" id="scan-receipt-camera" accept="image/*" capture="environment" style="display:none;">
+      <input type="file" id="scan-receipt-file" accept="image/*" style="display:none;">
+      <p id="scan-receipt-status" class="text-muted" style="display:none; margin-top: 10px;"></p>
+      <div id="scan-receipt-review"></div>
+    </section>
   </main>
 
   <div id="site-footer"></div>
@@ -71,5 +87,8 @@
   <script src="js/image-utils.js"></script>
   <script src="js/label-match.js"></script>
   <script src="js/label-ocr.js"></script>
+  <script src="js/session.js"></script>
+  <script src="js/pantry-common.js"></script>
+  <script src="js/scan-receipt.js"></script>
 </body>
 </html>

@@ -32,6 +32,28 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   if (receiptCamera) receiptCamera.addEventListener("change", handleReceiptSelected);
   if (receiptFile) receiptFile.addEventListener("change", handleReceiptSelected);
+
+  // ถ้าพกใบเสร็จที่อ่านไว้จากหน้า scan.html มาก่อนล็อกอิน ให้เปิดพร้อมตรวจสอบและกดบันทึกต่อได้เลย
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("import_receipt") === "1") {
+    try {
+      const raw = localStorage.getItem("kindee_pending_receipt_v1");
+      const saved = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(saved) && saved.length > 0) {
+        localStorage.removeItem("kindee_pending_receipt_v1");
+        const panel = document.getElementById("receipt-panel");
+        const statusEl = document.getElementById("receipt-status");
+        const reviewEl = document.getElementById("receipt-review");
+        if (panel && statusEl && reviewEl) {
+          panel.style.display = "block";
+          statusEl.style.display = "block";
+          statusEl.textContent = `โหลด ${saved.length} รายการจากใบเสร็จที่ถ่ายไว้แล้ว — ตรวจสอบแล้วกดนำเข้าได้เลย`;
+          renderReceiptReview(reviewEl, saved);
+        }
+      }
+    } catch {}
+    window.history.replaceState({}, "", window.location.pathname);
+  }
 });
 
 // ============ 1. AI คิดเมนูจากของใกล้หมดอายุ ============
@@ -238,9 +260,10 @@ function renderReceiptReview(container, items) {
     quantity: item.quantity || 1,
     unit: item.unit || "ชิ้น",
     price: item.price,
+    split_type: item.split_type || "shared",
     item_type: item.item_type || "food",
     location: item.location || "pantry",
-    expiry_date: addDaysIso(item.estimated_shelf_days),
+    expiry_date: item.expiry_date || addDaysIso(item.estimated_shelf_days),
   }));
 
   const list = document.createElement("div");
@@ -315,11 +338,34 @@ function renderReceiptReview(container, items) {
     fields.appendChild(metaRow);
 
     if (typeof row.price === "number") {
+      const priceBar = document.createElement("div");
+      priceBar.className = "receipt-price-bar";
+
       const priceNote = document.createElement("span");
       priceNote.className = "text-muted";
-      priceNote.style.fontSize = "0.8rem";
-      priceNote.textContent = `ราคาจากใบเสร็จ: ฿${row.price}`;
-      fields.appendChild(priceNote);
+      priceNote.style.fontSize = "0.82rem";
+      priceNote.textContent = `ราคา: ฿${row.price}`;
+      priceBar.appendChild(priceNote);
+
+      const splitSelect = document.createElement("select");
+      splitSelect.className = "receipt-split-select";
+      splitSelect.setAttribute("aria-label", "รูปแบบการหาร");
+      [
+        ["shared", "หารร่วมกัน"],
+        ["personal", "ส่วนตัว"],
+      ].forEach(([val, lbl]) => {
+        const opt = document.createElement("option");
+        opt.value = val;
+        opt.textContent = lbl;
+        splitSelect.appendChild(opt);
+      });
+      splitSelect.value = row.split_type;
+      splitSelect.addEventListener("change", () => {
+        row.split_type = splitSelect.value;
+      });
+      priceBar.appendChild(splitSelect);
+
+      fields.appendChild(priceBar);
     }
 
     el.appendChild(fields);
@@ -327,6 +373,20 @@ function renderReceiptReview(container, items) {
   });
 
   container.appendChild(list);
+
+  const hasAnyPrice = rows.some((r) => typeof r.price === "number" && r.price > 0);
+  let logExpensesCheckbox = null;
+  if (hasAnyPrice) {
+    const label = document.createElement("label");
+    label.className = "checkbox-label";
+    label.style.marginTop = "10px";
+    logExpensesCheckbox = document.createElement("input");
+    logExpensesCheckbox.type = "checkbox";
+    logExpensesCheckbox.checked = true;
+    label.appendChild(logExpensesCheckbox);
+    label.appendChild(document.createTextNode(" บันทึกรายการที่มีราคาลงหน้า \"ซื้อซ้ำ/หาร\" ด้วย"));
+    container.appendChild(label);
+  }
 
   const importBtn = document.createElement("button");
   importBtn.type = "button";
@@ -367,6 +427,21 @@ function renderReceiptReview(container, items) {
       alert("บันทึกไม่สำเร็จ กรุณาลองใหม่");
       updateImportButtonLabel();
       return;
+    }
+
+    if (logExpensesCheckbox?.checked) {
+      const priced = selected.filter((r) => typeof r.price === "number" && r.price > 0);
+      if (priced.length > 0) {
+        const expPayload = priced.map((r) => ({
+          household_id: pantryState.household.id,
+          title: r.name.slice(0, 200),
+          amount: r.price,
+          split_type: r.split_type || "shared",
+          paid_by: pantryState.user.id,
+          note: "นำเข้าจากใบเสร็จ",
+        }));
+        await supabaseClient.from("shared_expenses").insert(expPayload);
+      }
     }
 
     document.getElementById("receipt-panel").style.display = "none";

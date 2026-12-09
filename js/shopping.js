@@ -1,0 +1,585 @@
+// หน้า "ซื้อซ้ำ & หารค่าของ":
+// - แท็บ 1: รายการซื้อซ้ำ (restock_items) แยกส่วนกลาง/ส่วนตัว + ย้ายเข้าของในบ้านเมื่อซื้อแล้ว
+// - แท็บ 2: หารค่าของ (shared_expenses) คำนวณยอดสุทธิระหว่างรูมเมท + สร้าง QR พร้อมเพย์
+// - ซิงก์แบบเรียลไทม์ผ่าน Supabase Realtime
+
+const shoppingState = {
+  user: null,
+  household: null,
+  members: [], // [{ user_id, display_name }]
+  restockItems: [],
+  expenses: [],
+  realtimeChannel: null,
+};
+
+const SPLIT_OPTIONS = [
+  { value: "shared", label: "หารร่วมกัน" },
+  { value: "personal", label: "จ่ายส่วนตัว" },
+];
+
+document.addEventListener("DOMContentLoaded", async () => {
+  shoppingState.user = await getCurrentUser();
+  if (!shoppingState.user) {
+    renderShoppingGuestPreview();
+    return;
+  }
+
+  initShoppingTabs();
+  renderChoiceChips(document.getElementById("restock-split-type"), SPLIT_OPTIONS, { value: "shared" });
+  renderChoiceChips(document.getElementById("expense-split-type"), SPLIT_OPTIONS, { value: "shared" });
+
+  document.getElementById("restock-form").addEventListener("submit", handleAddRestock);
+  document.getElementById("expense-form").addEventListener("submit", handleAddExpense);
+  document.getElementById("promptpay-form").addEventListener("submit", handleGeneratePromptPay);
+  document.getElementById("close-promptpay-btn").addEventListener("click", () => {
+    document.getElementById("promptpay-card").style.display = "none";
+  });
+
+  const savedTarget = getSavedPromptPayId();
+  if (savedTarget) document.getElementById("promptpay-target").value = savedTarget;
+
+  await loadShoppingHousehold();
+});
+
+function renderShoppingGuestPreview() {
+  document.getElementById("shopping-household-line").textContent = "จดลิสต์ซื้อซ้ำและหารค่าของร่วมกับคนในบ้าน";
+  const here = window.location.pathname.split("/").pop() + window.location.search;
+  document.getElementById("shopping-login-link").href = `login.html?next=${encodeURIComponent(here)}`;
+  document.getElementById("shopping-guest-preview").style.display = "block";
+}
+
+function initShoppingTabs() {
+  const tabs = document.querySelectorAll("#shopping-tabs [role='tab']");
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const target = tab.dataset.tab;
+      tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+      document.getElementById("tab-restock").style.display = target === "restock" ? "block" : "none";
+      document.getElementById("tab-split").style.display = target === "split" ? "block" : "none";
+    });
+  });
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("tab") === "split") {
+    tabs[1]?.click();
+  }
+}
+
+async function loadShoppingHousehold() {
+  const households = await getMyHouseholds(shoppingState.user.id);
+  shoppingState.household = pickCurrentHousehold(households);
+
+  const line = document.getElementById("shopping-household-line");
+  if (!shoppingState.household) {
+    line.textContent = "";
+    document.getElementById("shopping-no-household").style.display = "block";
+    return;
+  }
+
+  line.textContent = "";
+  line.appendChild(icon("house", { size: 16 }));
+  const strong = document.createElement("strong");
+  strong.textContent = shoppingState.household.name;
+  line.appendChild(strong);
+
+  document.getElementById("shopping-panel").style.display = "block";
+  await loadHouseholdMembers();
+  await Promise.all([loadRestockItems(), loadExpenses()]);
+  subscribeShoppingRealtime();
+}
+
+async function loadHouseholdMembers() {
+  const { data } = await supabaseClient
+    .from("household_members")
+    .select("user_id, display_name")
+    .eq("household_id", shoppingState.household.id);
+
+  shoppingState.members = data || [];
+  const select = document.getElementById("expense-paid-by");
+  select.innerHTML = "";
+  shoppingState.members.forEach((m) => {
+    const opt = document.createElement("option");
+    opt.value = m.user_id;
+    opt.textContent = m.user_id === shoppingState.user.id ? `${m.display_name} (ฉัน)` : m.display_name;
+    select.appendChild(opt);
+  });
+  select.value = shoppingState.user.id;
+}
+
+function getMemberName(userId) {
+  const found = shoppingState.members.find((m) => m.user_id === userId);
+  return found ? found.display_name : "สมาชิก";
+}
+
+function showSchemaMissingNotice() {
+  const notice = document.getElementById("shopping-schema-notice");
+  notice.textContent =
+    "ยังไม่ได้สร้างตาราง restock_items / shared_expenses ใน Supabase — กรุณารันไฟล์ supabase/shopping-split.sql ใน SQL Editor ก่อนใช้งาน";
+  notice.style.display = "block";
+}
+
+// ============ แท็บ 1: รายการซื้อซ้ำ ============
+
+async function loadRestockItems() {
+  const { data, error } = await supabaseClient
+    .from("restock_items")
+    .select("*")
+    .eq("household_id", shoppingState.household.id)
+    .order("checked", { ascending: true })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    if (error.code === "42P01" || error.message?.includes("does not exist")) {
+      showSchemaMissingNotice();
+    }
+    console.error("loadRestockItems error:", error.message);
+    return;
+  }
+
+  shoppingState.restockItems = data || [];
+  renderRestockList();
+}
+
+async function handleAddRestock(e) {
+  e.preventDefault();
+  const name = document.getElementById("restock-name").value.trim();
+  const quantity = Math.max(1, Number(document.getElementById("restock-qty").value) || 1);
+  const unit = document.getElementById("restock-unit").value.trim() || "ชิ้น";
+  const priceRaw = document.getElementById("restock-price").value.trim();
+  const estimated_price = priceRaw !== "" ? Math.max(0, Number(priceRaw)) : null;
+  const split_type = getChoice("restock-split-type") || "shared";
+
+  if (!name) return;
+
+  const { error } = await supabaseClient.from("restock_items").insert({
+    household_id: shoppingState.household.id,
+    added_by: shoppingState.user.id,
+    name,
+    quantity,
+    unit,
+    estimated_price,
+    split_type,
+  });
+
+  if (error) {
+    alert("เพิ่มรายการไม่สำเร็จ กรุณาลองใหม่");
+    console.error("addRestock error:", error.message);
+    return;
+  }
+
+  e.target.reset();
+  document.getElementById("restock-qty").value = "1";
+  document.getElementById("restock-unit").value = "ชิ้น";
+  setChoice("restock-split-type", "shared");
+  await loadRestockItems();
+}
+
+function renderRestockList() {
+  const container = document.getElementById("restock-list-container");
+  container.innerHTML = "";
+
+  if (shoppingState.restockItems.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.appendChild(icon("list-checks", { size: 40 }));
+    const p = document.createElement("p");
+    p.textContent = "ยังไม่มีรายการซื้อซ้ำ เพิ่มด้านบนหรือกด \"ใช้หมด\" จากหน้าของในบ้าน";
+    empty.appendChild(p);
+    container.appendChild(empty);
+    return;
+  }
+
+  const list = document.createElement("div");
+  list.className = "pantry-list";
+
+  shoppingState.restockItems.forEach((item) => {
+    const card = document.createElement("article");
+    card.className = `card shopping-row${item.checked ? " is-checked" : ""}`;
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = Boolean(item.checked);
+    cb.setAttribute("aria-label", `ซื้อ ${item.name} แล้ว`);
+    cb.addEventListener("change", () => toggleRestockChecked(item, cb.checked));
+    card.appendChild(cb);
+
+    const body = document.createElement("div");
+    body.className = "shopping-row-body";
+
+    const title = document.createElement("strong");
+    title.textContent = item.name;
+    body.appendChild(title);
+
+    const meta = document.createElement("div");
+    meta.className = "shopping-meta";
+    const parts = [`${item.quantity} ${item.unit}`];
+    if (typeof item.estimated_price === "number") parts.push(`~฿${item.estimated_price}`);
+    meta.appendChild(document.createTextNode(parts.join(" · ")));
+
+    const pill = document.createElement("span");
+    pill.className = `status-pill ${item.split_type === "shared" ? "status-ok" : "status-none"}`;
+    pill.textContent = item.split_type === "shared" ? "หารร่วมกัน" : "ส่วนตัว";
+    meta.appendChild(pill);
+    body.appendChild(meta);
+    card.appendChild(body);
+
+    const actions = document.createElement("div");
+    actions.className = "shopping-row-actions";
+
+    if (item.checked) {
+      const moveBtn = document.createElement("button");
+      moveBtn.type = "button";
+      moveBtn.className = "btn btn-secondary btn-small";
+      moveBtn.textContent = "เข้าตู้";
+      moveBtn.title = "ย้ายเข้าของในบ้าน (และบันทึกค่าใช้จ่ายถ้ามีราคา)";
+      moveBtn.addEventListener("click", () => moveRestockToPantry(item));
+      actions.appendChild(moveBtn);
+    }
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "icon-btn";
+    delBtn.setAttribute("aria-label", "ลบรายการ");
+    delBtn.appendChild(icon("trash-2", { size: 18 }));
+    delBtn.addEventListener("click", () => deleteRestockItem(item.id));
+    actions.appendChild(delBtn);
+
+    card.appendChild(actions);
+    list.appendChild(card);
+  });
+
+  container.appendChild(list);
+}
+
+async function toggleRestockChecked(item, checked) {
+  await supabaseClient
+    .from("restock_items")
+    .update({ checked, updated_at: new Date().toISOString() })
+    .eq("id", item.id);
+  await loadRestockItems();
+}
+
+async function deleteRestockItem(id) {
+  await supabaseClient.from("restock_items").delete().eq("id", id);
+  await loadRestockItems();
+}
+
+async function moveRestockToPantry(item) {
+  const { error } = await supabaseClient.from("pantry_items").insert({
+    household_id: shoppingState.household.id,
+    added_by: shoppingState.user.id,
+    name: item.name,
+    quantity: item.quantity,
+    unit: item.unit,
+    item_type: "food",
+    location: "pantry",
+    status: "active",
+  });
+  if (error) {
+    alert("ย้ายเข้าของในบ้านไม่สำเร็จ");
+    return;
+  }
+
+  if (typeof item.estimated_price === "number" && item.estimated_price > 0) {
+    await supabaseClient.from("shared_expenses").insert({
+      household_id: shoppingState.household.id,
+      title: item.name,
+      amount: item.estimated_price,
+      split_type: item.split_type || "shared",
+      paid_by: shoppingState.user.id,
+    });
+  }
+
+  await supabaseClient.from("restock_items").delete().eq("id", item.id);
+  await Promise.all([loadRestockItems(), loadExpenses()]);
+  alert(`ย้าย "${item.name}" เข้าของในบ้านเรียบร้อยแล้ว`);
+}
+
+// ============ แท็บ 2: หารค่าของ & พร้อมเพย์ ============
+
+async function loadExpenses() {
+  const { data, error } = await supabaseClient
+    .from("shared_expenses")
+    .select("*")
+    .eq("household_id", shoppingState.household.id)
+    .order("settled", { ascending: true })
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) {
+    if (error.code === "42P01" || error.message?.includes("does not exist")) {
+      showSchemaMissingNotice();
+    }
+    console.error("loadExpenses error:", error.message);
+    return;
+  }
+
+  shoppingState.expenses = data || [];
+  renderSettlementSummary();
+  renderExpenseList();
+}
+
+async function handleAddExpense(e) {
+  e.preventDefault();
+  const title = document.getElementById("expense-title").value.trim();
+  const amount = Number(document.getElementById("expense-amount").value);
+  const paid_by = document.getElementById("expense-paid-by").value || shoppingState.user.id;
+  const split_type = getChoice("expense-split-type") || "shared";
+
+  if (!title || !Number.isFinite(amount) || amount <= 0) return;
+
+  const { error } = await supabaseClient.from("shared_expenses").insert({
+    household_id: shoppingState.household.id,
+    title,
+    amount,
+    split_type,
+    paid_by,
+  });
+
+  if (error) {
+    alert("บันทึกค่าใช้จ่ายไม่สำเร็จ กรุณาลองใหม่");
+    console.error("addExpense error:", error.message);
+    return;
+  }
+
+  e.target.reset();
+  document.getElementById("expense-paid-by").value = shoppingState.user.id;
+  setChoice("expense-split-type", "shared");
+  await loadExpenses();
+}
+
+// คำนวณยอดสุทธิที่แต่ละคนต้องโอนให้กัน (นับเฉพาะรายการ shared ที่ยัง settled = false)
+function computeTransfers() {
+  const activeShared = shoppingState.expenses.filter((e) => !e.settled && e.split_type === "shared");
+  const totalShared = activeShared.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const memberIds = shoppingState.members.map((m) => m.user_id);
+  const count = Math.max(1, memberIds.length);
+  const perPerson = totalShared / count;
+
+  const paidMap = Object.fromEntries(memberIds.map((id) => [id, 0]));
+  activeShared.forEach((e) => {
+    paidMap[e.paid_by] = (paidMap[e.paid_by] || 0) + Number(e.amount || 0);
+  });
+
+  const debtors = [];
+  const creditors = [];
+  Object.entries(paidMap).forEach(([uid, paid]) => {
+    const net = Math.round((paid - perPerson) * 100) / 100;
+    if (net < -0.5) debtors.push({ user_id: uid, amount: -net });
+    else if (net > 0.5) creditors.push({ user_id: uid, amount: net });
+  });
+
+  const transfers = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const pay = Math.min(debtors[i].amount, creditors[j].amount);
+    if (pay >= 0.5) {
+      transfers.push({
+        from: debtors[i].user_id,
+        to: creditors[j].user_id,
+        amount: Math.round(pay * 100) / 100,
+      });
+    }
+    debtors[i].amount -= pay;
+    creditors[j].amount -= pay;
+    if (debtors[i].amount < 0.5) i++;
+    if (creditors[j].amount < 0.5) j++;
+  }
+
+  return { totalShared, perPerson, activeShared, transfers };
+}
+
+function renderSettlementSummary() {
+  const container = document.getElementById("settlement-summary");
+  container.innerHTML = "";
+
+  const { totalShared, perPerson, activeShared, transfers } = computeTransfers();
+
+  const stats = document.createElement("p");
+  stats.className = "text-muted";
+  stats.style.marginTop = "0";
+  stats.textContent = `ยอดส่วนกลางค้างเคลียร์: ฿${totalShared.toFixed(2)} (${shoppingState.members.length} คน · เฉลี่ยคนละ ฿${perPerson.toFixed(2)})`;
+  container.appendChild(stats);
+
+  if (transfers.length === 0) {
+    const ok = document.createElement("p");
+    ok.textContent = activeShared.length === 0 ? "ยังไม่มีรายการส่วนกลางที่ค้างเคลียร์" : "ยอดหารลงตัวแล้ว ไม่มียอดค้างโอน";
+    container.appendChild(ok);
+    return;
+  }
+
+  const list = document.createElement("div");
+  list.className = "settlement-list";
+  transfers.forEach((t) => {
+    const row = document.createElement("div");
+    row.className = "settlement-row";
+
+    const text = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = `${getMemberName(t.from)} → โอนให้ ${getMemberName(t.to)}`;
+    text.appendChild(strong);
+    const amt = document.createElement("span");
+    amt.className = "settlement-amount";
+    amt.textContent = `฿${t.amount.toFixed(2)}`;
+    text.appendChild(amt);
+    row.appendChild(text);
+
+    const qrBtn = document.createElement("button");
+    qrBtn.type = "button";
+    qrBtn.className = "btn btn-primary btn-small";
+    qrBtn.textContent = "สร้าง QR พร้อมเพย์";
+    qrBtn.addEventListener("click", () => openPromptPayCard(t));
+    row.appendChild(qrBtn);
+
+    list.appendChild(row);
+  });
+  container.appendChild(list);
+
+  const settleWrap = document.createElement("div");
+  settleWrap.className = "hero-actions";
+  const settleBtn = document.createElement("button");
+  settleBtn.type = "button";
+  settleBtn.className = "btn btn-secondary btn-small";
+  settleBtn.textContent = "บันทึกว่าเคลียร์ยอดทั้งหมดแล้ว";
+  settleBtn.addEventListener("click", () => markAllSharedSettled(activeShared));
+  settleWrap.appendChild(settleBtn);
+  container.appendChild(settleWrap);
+}
+
+function openPromptPayCard(transfer) {
+  const card = document.getElementById("promptpay-card");
+  document.getElementById("promptpay-subtitle").textContent =
+    `ยอดที่ ${getMemberName(transfer.from)} ต้องโอนให้ ${getMemberName(transfer.to)}: ฿${transfer.amount.toFixed(2)}`;
+  document.getElementById("promptpay-amount").value = transfer.amount.toFixed(2);
+  document.getElementById("promptpay-error").style.display = "none";
+  document.getElementById("promptpay-qr-output").style.display = "none";
+  card.style.display = "block";
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  // ถ้ามีเบอร์พร้อมเพย์ที่เคยบันทึกไว้แล้ว ให้สร้าง QR ทันทีเลย
+  if (document.getElementById("promptpay-target").value.trim()) {
+    document.getElementById("promptpay-form").requestSubmit();
+  }
+}
+
+async function handleGeneratePromptPay(e) {
+  e.preventDefault();
+  const target = document.getElementById("promptpay-target").value.trim();
+  const amount = document.getElementById("promptpay-amount").value.trim();
+  const errEl = document.getElementById("promptpay-error");
+  const outEl = document.getElementById("promptpay-qr-output");
+  const canvas = document.getElementById("promptpay-canvas");
+
+  errEl.style.display = "none";
+  const res = await renderPromptPayQrToCanvas(canvas, target, amount);
+  if (!res.ok) {
+    errEl.textContent = res.error;
+    errEl.style.display = "block";
+    outEl.style.display = "none";
+    return;
+  }
+
+  document.getElementById("promptpay-caption").textContent =
+    `พร้อมเพย์ ${res.target.display}${res.amount ? ` · ยอด ฿${res.amount.toFixed(2)}` : ""}`;
+  outEl.style.display = "flex";
+}
+
+async function markAllSharedSettled(activeShared) {
+  if (!confirm(`ยืนยันเคลียร์ยอดรายการส่วนกลางทั้งหมด ${activeShared.length} รายการ?`)) return;
+  const ids = activeShared.map((e) => e.id);
+  const { error } = await supabaseClient
+    .from("shared_expenses")
+    .update({ settled: true, settled_at: new Date().toISOString() })
+    .in("id", ids);
+
+  if (error) {
+    alert("อัปเดตไม่สำเร็จ กรุณาลองใหม่");
+    return;
+  }
+  document.getElementById("promptpay-card").style.display = "none";
+  await loadExpenses();
+}
+
+function renderExpenseList() {
+  const container = document.getElementById("expense-list-container");
+  container.innerHTML = "";
+
+  if (shoppingState.expenses.length === 0) return;
+
+  const h2 = document.createElement("h2");
+  h2.textContent = "ประวัติค่าของในบ้าน";
+  container.appendChild(h2);
+
+  const list = document.createElement("div");
+  list.className = "pantry-list";
+
+  shoppingState.expenses.forEach((exp) => {
+    const card = document.createElement("article");
+    card.className = `card shopping-row${exp.settled ? " is-checked" : ""}`;
+
+    const body = document.createElement("div");
+    body.className = "shopping-row-body";
+
+    const title = document.createElement("strong");
+    title.textContent = exp.title;
+    body.appendChild(title);
+
+    const meta = document.createElement("div");
+    meta.className = "shopping-meta";
+    meta.appendChild(document.createTextNode(`จ่ายโดย ${getMemberName(exp.paid_by)} · ฿${Number(exp.amount).toFixed(2)}`));
+
+    const splitPill = document.createElement("span");
+    splitPill.className = `status-pill ${exp.split_type === "shared" ? "status-ok" : "status-none"}`;
+    splitPill.textContent = exp.split_type === "shared" ? "หารร่วมกัน" : "ส่วนตัว";
+    meta.appendChild(splitPill);
+
+    if (exp.settled) {
+      const donePill = document.createElement("span");
+      donePill.className = "status-pill status-none";
+      donePill.textContent = "เคลียร์แล้ว";
+      meta.appendChild(donePill);
+    }
+
+    body.appendChild(meta);
+    card.appendChild(body);
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "icon-btn";
+    delBtn.setAttribute("aria-label", "ลบรายการ");
+    delBtn.appendChild(icon("trash-2", { size: 18 }));
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`ลบรายการ "${exp.title}"?`)) return;
+      await supabaseClient.from("shared_expenses").delete().eq("id", exp.id);
+      await loadExpenses();
+    });
+    card.appendChild(delBtn);
+
+    list.appendChild(card);
+  });
+
+  container.appendChild(list);
+}
+
+// ============ Supabase Realtime Sync ============
+
+function subscribeShoppingRealtime() {
+  if (shoppingState.realtimeChannel) {
+    supabaseClient.removeChannel(shoppingState.realtimeChannel);
+  }
+  const hid = shoppingState.household.id;
+  shoppingState.realtimeChannel = supabaseClient
+    .channel(`shopping-${hid}`)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "restock_items", filter: `household_id=eq.${hid}` },
+      () => loadRestockItems()
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "shared_expenses", filter: `household_id=eq.${hid}` },
+      () => loadExpenses()
+    )
+    .subscribe();
+}

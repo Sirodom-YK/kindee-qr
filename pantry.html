@@ -21,7 +21,10 @@
         <h1>ของในบ้าน</h1>
         <div id="pantry-household-line" class="household-line text-muted">กำลังโหลด...</div>
       </div>
-      <a id="pantry-report-link" class="btn btn-secondary btn-small" href="pantry-report.html"><i data-icon="chart-column" data-size="18"></i>รายงาน</a>
+      <div class="page-head-actions">
+        <a id="pantry-shopping-link" class="btn btn-secondary btn-small" href="shopping.html"><i data-icon="list-checks" data-size="18"></i>ซื้อซ้ำ/หาร</a>
+        <a id="pantry-report-link" class="btn btn-secondary btn-small" href="pantry-report.html"><i data-icon="chart-column" data-size="18"></i>รายงาน</a>
+      </div>
     </section>
 
     <!-- ตัวอย่างสำหรับผู้ใช้ที่ยังไม่เข้าสู่ระบบ (ไม่ดีดไปหน้า login ทันที) -->
@@ -76,6 +79,8 @@
     <section id="pantry-panel" style="display:none;">
       <!-- สรุปจำนวน: แตะเพื่อกรองดูเฉพาะกลุ่มนั้น -->
       <div class="summary-strip" id="summary-strip"></div>
+
+      <div id="pantry-restock-toast" class="restock-toast" style="display:none;"></div>
 
       <!-- เครื่องมือ AI ประจำบ้าน: คิดเมนูจากของใกล้หมด + ถ่ายใบเสร็จยกชุด -->
       <div class="pantry-ai-bar">

@@ -32,6 +32,7 @@ const pantryState = {
   // ข้อมูลจากการสแกน/พิมพ์บาร์โค้ด ใช้ผูกกับสินค้าในระบบ
   lookup: { barcode: null, productId: null, imageUrl: null },
   selectedImageFile: null,
+  realtimeChannel: null,
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -183,6 +184,23 @@ async function loadHousehold() {
   document.getElementById("pantry-panel").style.display = "block";
   document.getElementById("add-item-btn").style.display = "inline-flex";
   await Promise.all([loadMembers(), loadItems()]);
+  subscribePantryRealtime();
+}
+
+function subscribePantryRealtime() {
+  if (!pantryState.household) return;
+  if (pantryState.realtimeChannel) {
+    supabaseClient.removeChannel(pantryState.realtimeChannel);
+  }
+  const hid = pantryState.household.id;
+  pantryState.realtimeChannel = supabaseClient
+    .channel(`pantry-${hid}`)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "pantry_items", filter: `household_id=eq.${hid}` },
+      () => loadItems()
+    )
+    .subscribe();
 }
 
 // อยู่บ้านเดียว: แสดงชื่อบ้าน / อยู่หลายบ้าน: ช่องเลือกบ้าน เปลี่ยนแล้วโหลดของบ้านนั้นทันที
@@ -230,6 +248,7 @@ async function switchHousehold(households, householdId) {
   renderItems();
 
   await Promise.all([loadMembers(), loadItems()]);
+  subscribePantryRealtime();
 }
 
 async function loadMembers() {
@@ -462,6 +481,67 @@ async function finishItem(item, status, skipConfirm = false) {
     quantity: status === "used" ? 0 : item.quantity,
     finished_at: new Date().toISOString(),
   });
+
+  if (status === "used") {
+    showRestockPrompt(item);
+  }
+}
+
+function showRestockPrompt(item) {
+  const toast = document.getElementById("pantry-restock-toast");
+  if (!toast) return;
+  toast.innerHTML = "";
+  toast.style.display = "flex";
+
+  const text = document.createElement("span");
+  text.textContent = `ใช้ "${item.name}" หมดแล้ว — เพิ่มลงลิสต์ซื้อซ้ำไหม?`;
+  toast.appendChild(text);
+
+  const actions = document.createElement("div");
+  actions.className = "restock-toast-actions";
+
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "btn btn-primary btn-small";
+  addBtn.textContent = "เพิ่มลงซื้อซ้ำ";
+  addBtn.addEventListener("click", async () => {
+    addBtn.disabled = true;
+    const { error } = await supabaseClient.from("restock_items").insert({
+      household_id: pantryState.household.id,
+      added_by: pantryState.user.id,
+      name: item.name,
+      quantity: 1,
+      unit: item.unit || "ชิ้น",
+      split_type: "shared",
+    });
+    if (error) {
+      text.textContent = "เพิ่มไม่สำเร็จ (ตรวจว่าได้รัน supabase/shopping-split.sql แล้ว)";
+      addBtn.disabled = false;
+      return;
+    }
+    toast.innerHTML = "";
+    const done = document.createElement("span");
+    done.textContent = `เพิ่ม "${item.name}" ลงลิสต์ซื้อซ้ำแล้ว`;
+    toast.appendChild(done);
+    const goLink = document.createElement("a");
+    goLink.className = "btn btn-secondary btn-small";
+    goLink.href = "shopping.html";
+    goLink.textContent = "ดูลิสต์";
+    toast.appendChild(goLink);
+  });
+  actions.appendChild(addBtn);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "icon-btn";
+  closeBtn.setAttribute("aria-label", "ปิด");
+  closeBtn.appendChild(icon("x", { size: 16 }));
+  closeBtn.addEventListener("click", () => {
+    toast.style.display = "none";
+  });
+  actions.appendChild(closeBtn);
+
+  toast.appendChild(actions);
 }
 
 async function updateItem(itemId, changes) {

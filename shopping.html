@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ซื้อซ้ำ & หารค่าของ — KinDee QR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2f5d50">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+</head>
+<body data-page="pantry">
+  <div id="site-header"></div>
+
+  <main class="container">
+    <section class="page-head">
+      <div>
+        <h1>ซื้อซ้ำ &amp; หารค่าของ</h1>
+        <div id="shopping-household-line" class="household-line text-muted">กำลังโหลด...</div>
+      </div>
+      <a class="btn btn-secondary btn-small" href="pantry.html"><i data-icon="arrow-left" data-size="18"></i>ของในบ้าน</a>
+    </section>
+
+    <!-- ตัวอย่างสำหรับผู้ใช้ที่ยังไม่เข้าสู่ระบบ -->
+    <section id="shopping-guest-preview" class="card guest-preview" style="display:none;">
+      <h2>จดลิสต์ซื้อซ้ำ &amp; หารค่าของกับรูมเมทแบบไม่งง</h2>
+      <p class="text-muted">แยกชัดเจนว่ารายการไหน "หารร่วมกัน" หรือ "จ่ายส่วนตัว" ซิงก์เรียลไทม์ทั้งบ้าน และสร้าง QR พร้อมเพย์เคลียร์ยอดได้ทันที</p>
+      <div class="preview-samples" aria-hidden="true">
+        <div class="preview-row">
+          <div>
+            <strong>นมยูเอชที รสจืด (1 แพ็ก)</strong>
+            <span class="text-muted">หารร่วมกัน · ฿110</span>
+          </div>
+          <span class="status-pill status-ok">ส่วนกลาง</span>
+        </div>
+        <div class="preview-row">
+          <div>
+            <strong>ขนมปังโฮลวีต</strong>
+            <span class="text-muted">จ่ายส่วนตัว · ฿42</span>
+          </div>
+          <span class="status-pill status-none">ส่วนตัว</span>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <a id="shopping-login-link" class="btn btn-primary btn-block" href="login.html?next=shopping.html">เข้าสู่ระบบ / สมัครสมาชิกฟรี</a>
+      </div>
+    </section>
+
+    <section id="shopping-no-household" class="card empty-state" style="display:none;">
+      <i data-icon="users" data-size="40"></i>
+      <h2>ยังไม่มีบ้าน</h2>
+      <p>สร้างบ้านหรือเข้าร่วมบ้านของรูมเมทก่อน จึงจะเริ่มจดลิสต์ซื้อซ้ำและหารค่าของร่วมกันได้</p>
+      <a class="btn btn-primary" href="household.html"><i data-icon="user-plus"></i>สร้าง/เข้าร่วมบ้าน</a>
+    </section>
+
+    <section id="shopping-panel" style="display:none;">
+      <p id="shopping-schema-notice" class="warning-box" style="display:none;"></p>
+
+      <div class="segmented" id="shopping-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="true" data-tab="restock">รายการซื้อซ้ำ</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="split">หารค่าของ &amp; พร้อมเพย์</button>
+      </div>
+
+      <!-- แท็บ 1: รายการซื้อซ้ำ -->
+      <section id="tab-restock">
+        <section class="card">
+          <h2 class="section-title"><i data-icon="list-checks" data-size="20"></i>เพิ่มของที่ต้องซื้อ</h2>
+          <form id="restock-form" class="admin-form">
+            <label>ชื่อของ *<input type="text" id="restock-name" required maxlength="200" placeholder="เช่น นมจืด, ไข่ไก่, น้ำยาล้างจาน"></label>
+            <div class="form-row">
+              <label>จำนวน<input type="number" id="restock-qty" min="1" step="any" value="1" required inputmode="decimal"></label>
+              <label>หน่วย<input type="text" id="restock-unit" maxlength="20" value="ชิ้น" required></label>
+            </div>
+            <div class="form-row">
+              <label>ราคาประมาณ (บาท)<input type="number" id="restock-price" min="0" step="any" placeholder="ไม่บังคับ" inputmode="decimal"></label>
+              <div class="field">
+                <span class="field-label">รูปแบบค่าใช้จ่าย</span>
+                <div class="chip-group" id="restock-split-type"></div>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block"><i data-icon="plus"></i>เพิ่มลงลิสต์ซื้อซ้ำ</button>
+          </form>
+        </section>
+
+        <div id="restock-list-container"></div>
+      </section>
+
+      <!-- แท็บ 2: หารค่าของ & พร้อมเพย์ -->
+      <section id="tab-split" style="display:none;">
+        <!-- สรุปยอดเคลียร์หนี้ระหว่างสมาชิก -->
+        <section class="card" id="settlement-card">
+          <h2 class="section-title"><i data-icon="users" data-size="20"></i>สรุปยอดหารร่วมกัน</h2>
+          <div id="settlement-summary"></div>
+        </section>
+
+        <!-- กล่องสร้าง QR พร้อมเพย์ -->
+        <section class="card" id="promptpay-card" style="display:none;">
+          <div class="page-head">
+            <h2 class="section-title"><i data-icon="scan-line" data-size="20"></i>QR พร้อมเพย์เคลียร์ยอด</h2>
+            <button type="button" id="close-promptpay-btn" class="icon-btn" aria-label="ปิด"><i data-icon="x"></i></button>
+          </div>
+          <p id="promptpay-subtitle" class="text-muted"></p>
+          <form id="promptpay-form" class="admin-form">
+            <label>เบอร์มือถือพร้อมเพย์ (10 หลัก) หรือเลขบัตรประชาชน (13 หลัก)
+              <input type="text" id="promptpay-target" inputmode="numeric" placeholder="เช่น 0812345678" required>
+            </label>
+            <label>ยอดเงิน (บาท)
+              <input type="number" id="promptpay-amount" min="0" step="0.01" inputmode="decimal" placeholder="เว้นว่างเพื่อให้คนโอนกรอกเอง">
+            </label>
+            <button type="submit" class="btn btn-primary btn-block">สร้าง QR พร้อมเพย์</button>
+          </form>
+          <p id="promptpay-error" class="text-muted" style="display:none; color: var(--color-danger);"></p>
+          <div id="promptpay-qr-output" class="promptpay-output" style="display:none;">
+            <canvas id="promptpay-canvas"></canvas>
+            <p id="promptpay-caption" class="text-muted"></p>
+          </div>
+        </section>
+
+        <!-- ฟอร์มบันทึกค่าใช้จ่าย -->
+        <section class="card">
+          <h2 class="section-title"><i data-icon="plus" data-size="20"></i>บันทึกค่าของ</h2>
+          <form id="expense-form" class="admin-form">
+            <label>รายการ *<input type="text" id="expense-title" required maxlength="200" placeholder="เช่น ของเข้าตู้เย็น 7-Eleven, น้ำดื่มแพ็ก"></label>
+            <div class="form-row">
+              <label>ยอดเงิน (บาท) *<input type="number" id="expense-amount" min="0.01" step="0.01" required inputmode="decimal" placeholder="0.00"></label>
+              <label>ใครเป็นคนจ่าย<select id="expense-paid-by"></select></label>
+            </div>
+            <div class="field">
+              <span class="field-label">ประเภทการหาร</span>
+              <div class="chip-group" id="expense-split-type"></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block"><i data-icon="check"></i>บันทึกค่าใช้จ่าย</button>
+          </form>
+        </section>
+
+        <div id="expense-list-container"></div>
+      </section>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/partials.js"></script>
+  <script src="js/supabase-config.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/session.js"></script>
+  <script src="js/pantry-common.js"></script>
+  <script src="js/promptpay-qr.js"></script>
+  <script src="js/shopping.js"></script>
+</body>
+</html>
