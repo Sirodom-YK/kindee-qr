@@ -36,6 +36,97 @@ async function updateAccountNav() {
 }
 
 // ไอคอนในเนื้อหาของหน้า (นอก header/footer) แสดงได้ทันทีโดยไม่ต้องรอ fetch
-document.addEventListener("DOMContentLoaded", () => renderStaticIcons());
+document.addEventListener("DOMContentLoaded", () => {
+  renderStaticIcons();
+  initMotion();
+});
+
+// ============ อนิเมชันเบา ๆ ทั้งเว็บ ============
+// - การ์ด/รายการค่อย ๆ โผล่ขึ้นตอนเลื่อนถึง (รวมรายการที่สร้างทีหลังด้วย JS)
+// - วงคลื่นตอนแตะปุ่ม
+// - เงา header ตอนเลื่อนหน้า
+// ปิดเองเมื่อผู้ใช้ตั้งค่า "ลดการเคลื่อนไหว" ในเครื่อง
+
+const REVEAL_SELECTOR = [
+  "main .card",
+  "main .tile",
+  ".product-card",
+  ".pantry-item",
+  ".shopping-row",
+  ".meal-card",
+  ".receipt-row",
+  ".settlement-row",
+  ".preview-row",
+].join(",");
+
+const RIPPLE_SELECTOR = ".btn, .chip, .tile, .nav-link, .summary-strip button, .segmented button";
+
+function initMotion() {
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // เงา header ตอนเลื่อน
+  const onScroll = () => {
+    const header = document.querySelector(".site-header");
+    if (header) header.classList.toggle("is-scrolled", window.scrollY > 4);
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  if (reduceMotion) return;
+
+  // วงคลื่นตอนแตะ
+  document.addEventListener("pointerdown", (e) => {
+    const target = e.target.closest(RIPPLE_SELECTOR);
+    if (!target || target.disabled) return;
+    const rect = target.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const ripple = document.createElement("span");
+    ripple.className = "ripple";
+    ripple.style.width = ripple.style.height = `${size}px`;
+    ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+    ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+    target.appendChild(ripple);
+    ripple.addEventListener("animationend", () => ripple.remove());
+  });
+
+  if (!("IntersectionObserver" in window)) return;
+  document.documentElement.classList.add("motion-ready");
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          io.unobserve(entry.target);
+        }
+      });
+    },
+    { rootMargin: "0px 0px -24px 0px", threshold: 0.05 }
+  );
+
+  const prepare = (el) => {
+    if (el.dataset.revealed) return;
+    el.dataset.revealed = "1";
+    // หน่วงเวลาไล่ลำดับในกลุ่มเดียวกัน (สูงสุด ~240ms ไม่ให้รอนาน)
+    const index = Array.prototype.indexOf.call(el.parentElement?.children || [], el);
+    el.style.setProperty("--reveal-delay", `${Math.min(Math.max(index, 0), 6) * 40}ms`);
+    el.classList.add("reveal");
+    io.observe(el);
+  };
+
+  document.querySelectorAll(REVEAL_SELECTOR).forEach(prepare);
+
+  // รายการที่สร้างภายหลัง (ผลค้นหา ของในบ้าน ฯลฯ)
+  const mo = new MutationObserver((mutations) => {
+    mutations.forEach((m) => {
+      m.addedNodes.forEach((node) => {
+        if (node.nodeType !== 1) return;
+        if (node.matches?.(REVEAL_SELECTOR)) prepare(node);
+        node.querySelectorAll?.(REVEAL_SELECTOR).forEach(prepare);
+      });
+    });
+  });
+  mo.observe(document.body, { childList: true, subtree: true });
+}
 
 loadPartials();

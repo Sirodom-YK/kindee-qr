@@ -1752,3 +1752,624 @@ textarea {
   padding: 4px 10px;
   font-size: 0.85rem;
 }
+
+
+/* ================================================================
+   Design Polish v2 — ดีไซน์ใหม่ + อนิเมชันนุ่ม ๆ
+   หลักการ: เคลื่อนไหวสั้น (≤ 400ms) ไม่ขวางการกด และปิดทั้งหมดเมื่อผู้ใช้ตั้ง "ลดการเคลื่อนไหว"
+   ================================================================ */
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --olive-grad: linear-gradient(135deg, #2f5d50 0%, #3d7464 55%, #4f8a6f 100%);
+  --cream-grad: linear-gradient(180deg, #fbf9f5 0%, #f6f1e8 100%);
+  --ring: 0 0 0 4px rgba(47, 93, 80, 0.16);
+}
+
+::selection {
+  background: rgba(47, 93, 80, 0.18);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(1200px 520px at 100% -10%, rgba(79, 138, 111, 0.10), transparent 60%),
+    radial-gradient(900px 480px at -10% 10%, rgba(201, 111, 50, 0.07), transparent 60%),
+    var(--color-bg);
+  background-attachment: fixed;
+}
+
+h1 {
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  letter-spacing: -0.01em;
+}
+
+/* หน้าเข้ามานุ่ม ๆ */
+main.container {
+  animation: page-in 0.45s var(--ease-out) both;
+}
+
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Header ---------- */
+
+.site-header {
+  transition: box-shadow 0.25s ease, background 0.25s ease;
+  /* ห้ามใช้ backdrop-filter ที่ header: ทำให้แถบเมนู position:fixed ข้างในไปติดอยู่กับ header แทนขอบจอล่าง */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(250, 248, 245, 0.97);
+}
+
+.btn-small {
+  white-space: nowrap;
+}
+
+/* แปลปุ่มของไลบรารีกล้องเป็นไทยด้วย CSS (ไลบรารีเขียนข้อความทับเองหลายรอบ) */
+#html5-qrcode-button-camera-permission,
+#html5-qrcode-button-camera-start,
+#html5-qrcode-button-camera-stop {
+  font-size: 0 !important;
+}
+
+#html5-qrcode-button-camera-permission::after,
+#html5-qrcode-button-camera-start::after,
+#html5-qrcode-button-camera-stop::after {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+#html5-qrcode-button-camera-permission::after { content: "อนุญาตและเปิดกล้อง"; }
+#html5-qrcode-button-camera-start::after { content: "เริ่มสแกน"; }
+#html5-qrcode-button-camera-stop::after { content: "หยุดสแกน"; }
+
+.site-header.is-scrolled {
+  box-shadow: 0 6px 20px rgba(31, 36, 33, 0.07);
+  background: rgba(250, 248, 245, 0.94);
+}
+
+.brand-mark {
+  transition: transform 0.4s var(--ease-spring);
+}
+
+.brand:hover .brand-mark {
+  transform: rotate(-12deg) scale(1.06);
+}
+
+/* ---------- Bottom nav ---------- */
+
+.nav-link {
+  position: relative;
+  transition: color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-link .icon {
+  transition: transform 0.35s var(--ease-spring);
+}
+
+.nav-link::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 52px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  transform: translateX(-50%) scale(0.4);
+  opacity: 0;
+  transition: transform 0.35s var(--ease-spring), opacity 0.2s ease;
+  z-index: -1;
+}
+
+.nav-link.active::before {
+  transform: translateX(-50%) scale(1);
+  opacity: 1;
+}
+
+.nav-link.active .icon {
+  transform: translateY(-1px);
+}
+
+.nav-link:active .icon {
+  transform: scale(0.88);
+}
+
+@media (min-width: 768px) {
+  .nav-link::before {
+    top: 4px;
+    height: calc(100% - 8px);
+    width: calc(100% - 4px);
+  }
+  .nav-link.active {
+    background: transparent;
+  }
+  .nav-link:hover .icon {
+    transform: translateY(-2px);
+  }
+}
+
+/* ---------- Hero หน้าแรก ---------- */
+
+body[data-page="home"] .hero {
+  position: relative;
+  overflow: hidden;
+  margin-top: var(--space-sm);
+  padding: 28px 22px 30px;
+  border-radius: 24px;
+  background: var(--olive-grad);
+  color: #ffffff;
+  box-shadow: 0 18px 40px rgba(47, 93, 80, 0.28);
+  isolation: isolate;
+}
+
+body[data-page="home"] .hero h1 {
+  color: #ffffff;
+  font-size: 1.75rem;
+  max-width: 18ch;
+}
+
+body[data-page="home"] .hero p {
+  color: rgba(255, 255, 255, 0.86);
+  max-width: 40ch;
+}
+
+body[data-page="home"] .hero::before,
+body[data-page="home"] .hero::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body[data-page="home"] .hero::before {
+  width: 220px;
+  height: 220px;
+  right: -60px;
+  top: -70px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 70%);
+  animation: float-slow 7s ease-in-out infinite;
+}
+
+body[data-page="home"] .hero::after {
+  width: 160px;
+  height: 160px;
+  right: 40px;
+  bottom: -80px;
+  background: radial-gradient(circle, rgba(232, 168, 108, 0.45), rgba(232, 168, 108, 0) 70%);
+  animation: float-slow 9s ease-in-out infinite reverse;
+}
+
+@keyframes float-slow {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-10px, 12px); }
+}
+
+@media (min-width: 768px) {
+  body[data-page="home"] .hero {
+    padding: 40px 36px;
+  }
+  body[data-page="home"] .hero h1 {
+    font-size: 2.3rem;
+  }
+}
+
+/* ---------- การ์ด ---------- */
+
+.card {
+  border-color: rgba(232, 226, 214, 0.9);
+  transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s var(--ease-out);
+}
+
+.card > h2.section-title .icon,
+.section-title .icon {
+  color: var(--color-primary);
+}
+
+/* ---------- Tiles หน้าแรก ---------- */
+
+.tile {
+  position: relative;
+  overflow: hidden;
+}
+
+.tile-icon {
+  transition: transform 0.4s var(--ease-spring), background 0.2s ease;
+}
+
+.tile:hover .tile-icon {
+  transform: translateY(-3px) rotate(-6deg) scale(1.06);
+}
+
+.tile-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: shine 4.5s ease-in-out 1.2s infinite;
+  pointer-events: none;
+}
+
+@keyframes shine {
+  0%, 70% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+/* ---------- ปุ่ม ---------- */
+
+.btn,
+.chip,
+.tile,
+.nav-link,
+.summary-strip button,
+.segmented button {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-secondary {
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
+}
+
+.btn-secondary:hover {
+  border-color: var(--navy-100);
+  box-shadow: 0 4px 12px rgba(31, 36, 33, 0.06);
+}
+
+.btn .icon {
+  transition: transform 0.3s var(--ease-spring);
+}
+
+.btn:hover:not(:disabled) .icon {
+  transform: translateX(1px) scale(1.08);
+}
+
+.btn:focus-visible,
+.chip:focus-visible,
+.tile:focus-visible,
+.nav-link:focus-visible,
+.icon-btn:focus-visible,
+.fab:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+/* วงคลื่นตอนแตะ (สร้างโดย js/partials.js) */
+.ripple {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  background: currentColor;
+  opacity: 0.18;
+  pointer-events: none;
+  animation: ripple 0.55s var(--ease-out) forwards;
+}
+
+@keyframes ripple {
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+.icon-btn {
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.icon-btn:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.icon-btn:active {
+  transform: scale(0.9);
+}
+
+/* FAB หายใจเบา ๆ ให้รู้ว่ากดได้ */
+.fab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 rgba(47, 93, 80, 0.45);
+  animation: breathe 2.8s ease-out 1s 3;
+  pointer-events: none;
+}
+
+@keyframes breathe {
+  0% { box-shadow: 0 0 0 0 rgba(47, 93, 80, 0.45); }
+  100% { box-shadow: 0 0 0 16px rgba(47, 93, 80, 0); }
+}
+
+.fab .icon {
+  transition: transform 0.35s var(--ease-spring);
+}
+
+.fab:hover .icon {
+  transform: rotate(90deg);
+}
+
+/* ---------- ชิป ---------- */
+
+.chip {
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.chip:hover {
+  border-color: var(--navy-100);
+  background: var(--color-primary-soft);
+}
+
+.chip:active {
+  transform: scale(0.95);
+}
+
+.chip[aria-pressed="true"],
+.chip[aria-checked="true"] {
+  background: var(--olive-grad);
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(47, 93, 80, 0.25);
+  animation: chip-pop 0.3s var(--ease-spring);
+}
+
+@keyframes chip-pop {
+  0% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- ช่องกรอก ---------- */
+
+input[type="text"],
+input[type="search"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="date"],
+input[type="month"],
+select,
+textarea {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  background-color: #fffefc;
+}
+
+input:hover:not(:focus),
+select:hover:not(:focus),
+textarea:hover:not(:focus) {
+  border-color: #c5baa6;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--ring);
+  background-color: #ffffff;
+}
+
+/* ---------- แท็บสลับ ---------- */
+
+.segmented {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  background: #efe9de;
+  border-radius: 16px;
+}
+
+.segmented button {
+  border-radius: 12px;
+  transition: background 0.25s ease, color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.segmented button[aria-selected="true"] {
+  box-shadow: 0 3px 10px rgba(31, 36, 33, 0.08);
+  color: var(--color-primary);
+}
+
+/* ---------- การ์ดสินค้า ---------- */
+
+.product-card img {
+  transition: transform 0.4s var(--ease-out);
+}
+
+.product-card:hover img {
+  transform: scale(1.04);
+}
+
+.product-card h3 {
+  line-height: 1.35;
+}
+
+/* ---------- ของในบ้าน ---------- */
+
+.summary-strip button {
+  transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease, border-color 0.2s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.summary-strip button:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+
+.summary-strip button[aria-pressed="true"] {
+  background: var(--color-primary-soft);
+}
+
+.summary-strip strong {
+  animation: count-pop 0.45s var(--ease-spring) both;
+}
+
+@keyframes count-pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.pantry-item {
+  transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease;
+}
+
+.pantry-item:hover {
+  box-shadow: var(--shadow);
+}
+
+.pantry-item img {
+  background: var(--color-surface-warm);
+}
+
+/* จุดสถานะใกล้หมด/หมดอายุกะพริบเบา ๆ */
+.status-dot.status-soon,
+.status-dot.status-expired {
+  position: relative;
+}
+
+.status-dot.status-soon::after,
+.status-dot.status-expired::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  opacity: 0;
+  animation: dot-ping 2.2s ease-out infinite;
+}
+
+.status-dot.status-soon { color: #e08a12; }
+.status-dot.status-expired { color: var(--color-danger); }
+
+@keyframes dot-ping {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+
+.status-pill {
+  transition: transform 0.2s ease;
+}
+
+/* ---------- กล่องแจ้งเตือน ---------- */
+
+.danger-box {
+  animation: alert-in 0.5s var(--ease-spring) both;
+  box-shadow: 0 8px 22px rgba(185, 56, 44, 0.12);
+}
+
+.danger-box .icon {
+  animation: wiggle 0.6s ease 0.35s 2;
+}
+
+@keyframes alert-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-12deg); }
+  75% { transform: rotate(12deg); }
+}
+
+.restock-toast,
+.pending-add-banner {
+  animation: slide-down 0.4s var(--ease-out) both;
+}
+
+@keyframes slide-down {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Empty state ---------- */
+
+.empty-state .icon {
+  color: var(--navy-100);
+  animation: float-slow 5s ease-in-out infinite;
+}
+
+/* ---------- Guest preview ---------- */
+
+.preview-row {
+  transition: transform 0.25s var(--ease-out), box-shadow 0.25s ease;
+}
+
+.preview-row:hover {
+  transform: translateX(3px);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---------- AI / Meal / Receipt ---------- */
+
+.meal-card,
+.receipt-row,
+.settlement-row {
+  transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease;
+}
+
+.meal-card:hover,
+.settlement-row:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.promptpay-output canvas {
+  animation: qr-in 0.45s var(--ease-spring) both;
+}
+
+@keyframes qr-in {
+  from { opacity: 0; transform: scale(0.85) rotate(-3deg); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Scroll reveal (เพิ่มคลาสโดย js/partials.js) ---------- */
+
+html.motion-ready .reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.45s var(--ease-out) var(--reveal-delay, 0ms),
+    transform 0.45s var(--ease-out) var(--reveal-delay, 0ms);
+}
+
+html.motion-ready .reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Scrollbar ---------- */
+
+@media (hover: hover) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb {
+    background: #d9d0c0;
+    border-radius: 999px;
+    border: 2px solid var(--color-bg);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: #c5baa6; }
+}
+
+/* ---------- ลดการเคลื่อนไหว ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  html.motion-ready .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
