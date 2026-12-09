@@ -1,3 +1,56 @@
+// ============ ธีมสว่าง / โหมดมืด ============
+const THEME_STORAGE_KEY = "kindee_theme_v1";
+
+function getPreferredTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === "dark" || saved === "light") return saved;
+  } catch {}
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyTheme(theme, { persist = false } = {}) {
+  const normalized = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = normalized;
+
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", normalized === "dark" ? "#111614" : "#2f5d50");
+
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, normalized);
+    } catch {}
+  }
+
+  updateThemeToggleUi(normalized);
+}
+
+function updateThemeToggleUi(theme) {
+  const btn = document.getElementById("theme-toggle-btn");
+  if (!btn) return;
+  const isDark = theme === "dark";
+  btn.setAttribute("aria-pressed", String(isDark));
+  btn.setAttribute("aria-label", isDark ? "สลับเป็นโหมดสว่าง" : "สลับเป็นโหมดมืด");
+  btn.title = isDark ? "เปลี่ยนเป็นโหมดสว่าง" : "เปลี่ยนเป็นโหมดมืด";
+  btn.innerHTML = "";
+  if (typeof icon === "function") {
+    btn.appendChild(icon(isDark ? "sun" : "moon", { size: 18 }));
+  }
+}
+
+function initThemeToggle() {
+  const btn = document.getElementById("theme-toggle-btn");
+  if (!btn) return;
+  updateThemeToggleUi(document.documentElement.dataset.theme || getPreferredTheme());
+  btn.addEventListener("click", () => {
+    const current = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    applyTheme(current === "dark" ? "light" : "dark", { persist: true });
+  });
+}
+
+// ใช้ธีมทันทีตอนสคริปต์โหลดเพื่อลดอาการจอกระพริบ
+applyTheme(getPreferredTheme());
+
 async function loadPartials() {
   const [headerHtml, footerHtml] = await Promise.all([
     fetch("partials/header.html").then((r) => r.text()),
@@ -9,6 +62,7 @@ async function loadPartials() {
 
   // แปลง <i data-icon="..."> ทั้งหน้า (รวม header/footer ที่เพิ่งใส่) เป็น SVG — ดู js/icons.js
   renderStaticIcons();
+  initThemeToggle();
   highlightActiveNav();
   await updateAccountNav();
 }
