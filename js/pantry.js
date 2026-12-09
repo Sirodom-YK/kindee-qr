@@ -27,6 +27,7 @@ const pantryState = {
   members: {}, // user_id → display_name ใช้แสดงว่าใครเพิ่มของ
   items: [],
   statusFilter: "", // "" | "expired" | "soon" — ตั้งจากแถบสรุปด้านบน
+  searchQuery: "",
   editingItem: null,
   // ข้อมูลจากการสแกน/พิมพ์บาร์โค้ด ใช้ผูกกับสินค้าในระบบ
   lookup: { barcode: null, productId: null, imageUrl: null },
@@ -34,8 +35,11 @@ const pantryState = {
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
-  pantryState.user = await requireLogin();
-  if (!pantryState.user) return;
+  pantryState.user = await getCurrentUser();
+  if (!pantryState.user) {
+    renderGuestPreview();
+    return;
+  }
 
   renderChoiceChips(
     document.getElementById("filter-location"),
@@ -86,9 +90,57 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("qty-plus").addEventListener("click", () => stepQuantity(1));
   document.getElementById("item-image-camera").addEventListener("change", handleItemImageSelected);
   document.getElementById("item-image-file").addEventListener("change", handleItemImageSelected);
+  document.getElementById("pantry-search-input").addEventListener("input", (e) => {
+    pantryState.searchQuery = e.target.value.trim().toLowerCase();
+    renderItems();
+  });
 
   await loadHousehold();
+  applyPrefillFromQuery();
 });
+
+function renderGuestPreview() {
+  document.getElementById("pantry-household-line").textContent = "ติดตามวันหมดอายุและแชร์กับคนในบ้าน";
+  const reportLink = document.getElementById("pantry-report-link");
+  if (reportLink) reportLink.style.display = "none";
+
+  const here = window.location.pathname.split("/").pop() + window.location.search;
+  document.getElementById("pantry-login-link").href = `login.html?next=${encodeURIComponent(here)}`;
+
+  const params = new URLSearchParams(window.location.search);
+  const pendingName = params.get("name");
+  if (params.get("add") === "1" && pendingName) {
+    const banner = document.getElementById("pantry-pending-banner");
+    banner.textContent = `เข้าสู่ระบบเพื่อบันทึก "${pendingName}" เข้าของในบ้านของคุณ`;
+    banner.style.display = "block";
+  }
+
+  document.getElementById("pantry-guest-preview").style.display = "block";
+}
+
+function applyPrefillFromQuery() {
+  if (!pantryState.household) return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("add") !== "1") return;
+
+  const name = params.get("name") || "";
+  const barcode = params.get("barcode") || null;
+  const productId = params.get("product_id") || null;
+  const imageUrl = params.get("image_url") || null;
+
+  openItemForm(null);
+  pantryState.lookup = { barcode, productId, imageUrl };
+  if (name) document.getElementById("item-name").value = name;
+  if (barcode) document.getElementById("item-code-input").value = barcode;
+  setChoice("item-type", "food");
+  renderItemImagePreview();
+  if (name) {
+    setLookupStatus(`เติมข้อมูล "${name}" จากหน้าสินค้าแล้ว — เลือกวันหมดอายุแล้วกดบันทึกได้เลย`);
+  }
+
+  // ล้าง query ออกจาก URL เพื่อไม่ให้รีเฟรชแล้วเปิดฟอร์มซ้ำ
+  window.history.replaceState({}, "", window.location.pathname);
+}
 
 function renderDateShortcuts() {
   const container = document.getElementById("date-shortcuts");
@@ -209,11 +261,15 @@ async function loadItems() {
 function renderItems() {
   const location = getChoice("filter-location");
   const type = getChoice("filter-type");
+  const query = pantryState.searchQuery;
   const items = pantryState.items.filter(
     (item) =>
       (!location || item.location === location) &&
       (!type || item.item_type === type) &&
-      (!pantryState.statusFilter || getExpiryStatus(item) === pantryState.statusFilter)
+      (!pantryState.statusFilter || getExpiryStatus(item) === pantryState.statusFilter) &&
+      (!query ||
+        (item.name && item.name.toLowerCase().includes(query)) ||
+        (item.note && item.note.toLowerCase().includes(query)))
   );
 
   renderSummary();

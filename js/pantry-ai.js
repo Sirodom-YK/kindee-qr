@@ -1,0 +1,379 @@
+// ฟีเจอร์ AI ประจำหน้า "ของในบ้าน":
+// 1. AI คิดเมนูจากของใกล้หมดอายุ (คัดกรองตามโปรไฟล์แพ้อาหารและเป้าหมายสุขภาพ)
+// 2. OCR ใบเสร็จรับเงินยกชุด (ถ่ายใบเสร็จ → ตรวจสอบรายการ → นำเข้าของในบ้านทีเดียวหลายชิ้น)
+
+document.addEventListener("DOMContentLoaded", () => {
+  const mealBtn = document.getElementById("ai-meal-btn");
+  const mealCloseBtn = document.getElementById("close-ai-meal-btn");
+  const receiptOpenBtn = document.getElementById("receipt-open-btn");
+  const receiptCloseBtn = document.getElementById("close-receipt-btn");
+  const receiptCamera = document.getElementById("receipt-photo-camera");
+  const receiptFile = document.getElementById("receipt-photo-file");
+
+  if (mealBtn) mealBtn.addEventListener("click", handleSuggestMealsClick);
+  if (mealCloseBtn) {
+    mealCloseBtn.addEventListener("click", () => {
+      document.getElementById("ai-meal-panel").style.display = "none";
+    });
+  }
+  if (receiptOpenBtn) {
+    receiptOpenBtn.addEventListener("click", () => {
+      const panel = document.getElementById("receipt-panel");
+      panel.style.display = panel.style.display === "none" ? "block" : "none";
+      if (panel.style.display === "block") {
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
+  if (receiptCloseBtn) {
+    receiptCloseBtn.addEventListener("click", () => {
+      document.getElementById("receipt-panel").style.display = "none";
+    });
+  }
+  if (receiptCamera) receiptCamera.addEventListener("change", handleReceiptSelected);
+  if (receiptFile) receiptFile.addEventListener("change", handleReceiptSelected);
+});
+
+// ============ 1. AI คิดเมนูจากของใกล้หมดอายุ ============
+
+async function handleSuggestMealsClick() {
+  const panel = document.getElementById("ai-meal-panel");
+  const body = document.getElementById("ai-meal-body");
+  panel.style.display = "block";
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const foodItems = (pantryState.items || []).filter(
+    (item) => item.item_type === "food" && getExpiryStatus(item) !== "expired"
+  );
+
+  if (foodItems.length === 0) {
+    body.innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "text-muted";
+    p.textContent = "ยังไม่มีรายการอาหารที่ยังไม่หมดอายุในบ้าน — เพิ่มของกินก่อนแล้วค่อยให้ AI ช่วยคิดเมนูครับ";
+    body.appendChild(p);
+    return;
+  }
+
+  // เลือกของใกล้หมด (<= 3 วัน) ก่อน ถ้าไม่มีให้ใช้รายการอาหารทั้งหมดในบ้านแทน
+  const soonItems = foodItems.filter((item) => {
+    const d = daysUntilExpiry(item.expiry_date);
+    return d !== null && d <= 3;
+  });
+  const targetItems = soonItems.length > 0 ? soonItems : foodItems.slice(0, 12);
+
+  const profile = typeof getUserHealthProfile === "function" ? getUserHealthProfile() : { allergens: [], diets: [] };
+  const allergenLabels = typeof getAllergenLabels === "function" ? getAllergenLabels(profile.allergens) : [];
+  const dietLabels = typeof getDietLabels === "function" ? getDietLabels(profile.diets) : [];
+
+  body.innerHTML = "";
+  const loading = document.createElement("p");
+  loading.className = "text-muted";
+  loading.textContent =
+    soonItems.length > 0
+      ? `กำลังให้ AI คิดเมนูจากของใกล้หมดอายุ ${soonItems.length} รายการ...`
+      : `ไม่มีของที่ใกล้หมดใน 3 วัน กำลังคิดเมนูจากวัตถุดิบในบ้าน ${targetItems.length} รายการ...`;
+  body.appendChild(loading);
+
+  const response = await suggestMealsFromPantry({
+    items: targetItems.map((i) => ({
+      name: i.name,
+      quantity: i.quantity,
+      unit: i.unit,
+      daysLeft: daysUntilExpiry(i.expiry_date),
+    })),
+    allergens: allergenLabels,
+    diets: dietLabels,
+  });
+
+  if (!response.ok) {
+    body.innerHTML = "";
+    const err = document.createElement("p");
+    err.className = "text-muted";
+    err.textContent = response.error || "เรียกใช้ AI ไม่สำเร็จ กรุณาลองใหม่";
+    body.appendChild(err);
+    return;
+  }
+
+  renderMealSuggestions(body, response.result?.meals || [], {
+    usedSoonOnly: soonItems.length > 0,
+    allergenLabels,
+    dietLabels,
+  });
+}
+
+function renderMealSuggestions(container, meals, { usedSoonOnly, allergenLabels, dietLabels }) {
+  container.innerHTML = "";
+
+  const meta = document.createElement("p");
+  meta.className = "text-muted";
+  meta.style.marginTop = "0";
+  const parts = [usedSoonOnly ? "เน้นวัตถุดิบใกล้หมดอายุ (≤ 3 วัน)" : "อ้างอิงจากอาหารที่มีในบ้าน"];
+  if (allergenLabels.length > 0) parts.push(`งด: ${allergenLabels.join(", ")}`);
+  if (dietLabels.length > 0) parts.push(`เป้าหมาย: ${dietLabels.join(", ")}`);
+  meta.textContent = parts.join(" · ");
+  container.appendChild(meta);
+
+  if (meals.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "text-muted";
+    empty.textContent = "AI ยังไม่สามารถคิดเมนูจากรายการที่มีได้ ลองเพิ่มวัตถุดิบแล้วกดใหม่อีกครั้ง";
+    container.appendChild(empty);
+    return;
+  }
+
+  const list = document.createElement("div");
+  list.className = "meal-cards";
+
+  meals.forEach((meal) => {
+    const card = document.createElement("article");
+    card.className = "meal-card";
+
+    const head = document.createElement("div");
+    head.className = "section-head-row";
+    const h3 = document.createElement("h3");
+    h3.textContent = meal.title;
+    head.appendChild(h3);
+
+    const timeBadge = document.createElement("span");
+    timeBadge.className = "badge";
+    timeBadge.textContent = `~${meal.time_min} นาที`;
+    head.appendChild(timeBadge);
+    card.appendChild(head);
+
+    if (meal.ingredients_used?.length > 0) {
+      const usedP = document.createElement("p");
+      usedP.className = "meal-meta";
+      const strong = document.createElement("strong");
+      strong.textContent = "ของจากในบ้าน: ";
+      usedP.appendChild(strong);
+      usedP.appendChild(document.createTextNode(meal.ingredients_used.join(", ")));
+      card.appendChild(usedP);
+    }
+
+    if (meal.extra_ingredients?.length > 0) {
+      const extraP = document.createElement("p");
+      extraP.className = "meal-meta text-muted";
+      extraP.textContent = `เครื่องปรุง/เพิ่มเติม: ${meal.extra_ingredients.join(", ")}`;
+      card.appendChild(extraP);
+    }
+
+    if (meal.steps?.length > 0) {
+      const ol = document.createElement("ol");
+      ol.className = "meal-steps";
+      meal.steps.forEach((step) => {
+        const li = document.createElement("li");
+        li.textContent = step;
+        ol.appendChild(li);
+      });
+      card.appendChild(ol);
+    }
+
+    if (meal.tip) {
+      const tip = document.createElement("p");
+      tip.className = "text-muted meal-tip";
+      tip.textContent = `เคล็ดลับ: ${meal.tip}`;
+      card.appendChild(tip);
+    }
+
+    list.appendChild(card);
+  });
+
+  container.appendChild(list);
+}
+
+// ============ 2. OCR ใบเสร็จรับเงินยกชุด ============
+
+async function handleReceiptSelected(e) {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+
+  const statusEl = document.getElementById("receipt-status");
+  const reviewEl = document.getElementById("receipt-review");
+  reviewEl.innerHTML = "";
+  statusEl.style.display = "block";
+  statusEl.textContent = "กำลังย่อภาพและให้ AI อ่านรายการจากใบเสร็จ...";
+
+  let base64, mimeType;
+  try {
+    ({ base64, mimeType } = await resizeImageToBase64(file, 1600, 0.85));
+  } catch (err) {
+    statusEl.textContent = err.message || "ไม่สามารถอ่านไฟล์รูปภาพนี้ได้";
+    return;
+  }
+
+  const response = await readReceiptImage(base64, mimeType);
+  if (!response.ok) {
+    statusEl.textContent = response.error || "อ่านใบเสร็จไม่สำเร็จ กรุณาลองถ่ายให้ชัดขึ้น";
+    return;
+  }
+
+  const items = response.result?.items || [];
+  if (items.length === 0) {
+    statusEl.textContent = "ไม่พบรายการสินค้าในภาพนี้ ลองถ่ายใบเสร็จให้เห็นชื่อสินค้าชัดเจนขึ้นครับ";
+    return;
+  }
+
+  statusEl.textContent = `พบ ${items.length} รายการจากใบเสร็จ — ตรวจสอบ แก้ไขชื่อหรือวันหมดอายุ แล้วกดนำเข้าได้เลย`;
+  renderReceiptReview(reviewEl, items);
+}
+
+function addDaysIso(days) {
+  if (!days || !Number.isInteger(days)) return "";
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function renderReceiptReview(container, items) {
+  container.innerHTML = "";
+
+  const rows = items.map((item) => ({
+    checked: true,
+    name: item.name,
+    quantity: item.quantity || 1,
+    unit: item.unit || "ชิ้น",
+    price: item.price,
+    item_type: item.item_type || "food",
+    location: item.location || "pantry",
+    expiry_date: addDaysIso(item.estimated_shelf_days),
+  }));
+
+  const list = document.createElement("div");
+  list.className = "receipt-list";
+
+  rows.forEach((row) => {
+    const el = document.createElement("div");
+    el.className = "receipt-row";
+
+    const checkWrap = document.createElement("label");
+    checkWrap.className = "receipt-check";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = row.checked;
+    cb.addEventListener("change", () => {
+      row.checked = cb.checked;
+      updateImportButtonLabel();
+    });
+    checkWrap.appendChild(cb);
+    el.appendChild(checkWrap);
+
+    const fields = document.createElement("div");
+    fields.className = "receipt-fields";
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.value = row.name;
+    nameInput.setAttribute("aria-label", "ชื่อสินค้า");
+    nameInput.addEventListener("input", () => {
+      row.name = nameInput.value.trim();
+    });
+    fields.appendChild(nameInput);
+
+    const metaRow = document.createElement("div");
+    metaRow.className = "receipt-meta-row";
+
+    const qtyInput = document.createElement("input");
+    qtyInput.type = "number";
+    qtyInput.min = "1";
+    qtyInput.step = "any";
+    qtyInput.value = String(row.quantity);
+    qtyInput.className = "receipt-qty";
+    qtyInput.setAttribute("aria-label", "จำนวน");
+    qtyInput.addEventListener("input", () => {
+      row.quantity = Math.max(1, Number(qtyInput.value) || 1);
+    });
+    metaRow.appendChild(qtyInput);
+
+    const locSelect = document.createElement("select");
+    locSelect.setAttribute("aria-label", "ที่เก็บ");
+    Object.entries(LOCATION_LABELS).forEach(([k, v]) => {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = v;
+      locSelect.appendChild(opt);
+    });
+    locSelect.value = row.location;
+    locSelect.addEventListener("change", () => {
+      row.location = locSelect.value;
+    });
+    metaRow.appendChild(locSelect);
+
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.value = row.expiry_date;
+    dateInput.setAttribute("aria-label", "วันหมดอายุโดยประมาณ");
+    dateInput.addEventListener("change", () => {
+      row.expiry_date = dateInput.value;
+    });
+    metaRow.appendChild(dateInput);
+
+    fields.appendChild(metaRow);
+
+    if (typeof row.price === "number") {
+      const priceNote = document.createElement("span");
+      priceNote.className = "text-muted";
+      priceNote.style.fontSize = "0.8rem";
+      priceNote.textContent = `ราคาจากใบเสร็จ: ฿${row.price}`;
+      fields.appendChild(priceNote);
+    }
+
+    el.appendChild(fields);
+    list.appendChild(el);
+  });
+
+  container.appendChild(list);
+
+  const importBtn = document.createElement("button");
+  importBtn.type = "button";
+  importBtn.className = "btn btn-primary btn-block";
+  importBtn.style.marginTop = "12px";
+
+  function updateImportButtonLabel() {
+    const count = rows.filter((r) => r.checked && r.name).length;
+    importBtn.disabled = count === 0;
+    importBtn.textContent = `นำเข้าของในบ้าน (${count} รายการ)`;
+  }
+  updateImportButtonLabel();
+
+  importBtn.addEventListener("click", async () => {
+    const selected = rows.filter((r) => r.checked && r.name);
+    if (selected.length === 0 || !pantryState.household || !pantryState.user) return;
+
+    importBtn.disabled = true;
+    importBtn.textContent = "กำลังบันทึก...";
+
+    const payload = selected.map((r) => ({
+      household_id: pantryState.household.id,
+      added_by: pantryState.user.id,
+      name: r.name.slice(0, 200),
+      item_type: r.item_type,
+      location: r.location,
+      quantity: r.quantity,
+      unit: r.unit,
+      expiry_date: r.expiry_date || null,
+      date_kind: "bbe",
+      note: typeof r.price === "number" ? `นำเข้าจากใบเสร็จ (฿${r.price})` : "นำเข้าจากใบเสร็จ",
+      status: "active",
+    }));
+
+    const { error } = await supabaseClient.from("pantry_items").insert(payload);
+    if (error) {
+      console.error("receipt batch insert error:", error.message);
+      alert("บันทึกไม่สำเร็จ กรุณาลองใหม่");
+      updateImportButtonLabel();
+      return;
+    }
+
+    document.getElementById("receipt-panel").style.display = "none";
+    document.getElementById("receipt-review").innerHTML = "";
+    document.getElementById("receipt-status").style.display = "none";
+    await loadItems();
+  });
+
+  container.appendChild(importBtn);
+}

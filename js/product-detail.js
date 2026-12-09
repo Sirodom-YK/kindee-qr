@@ -25,6 +25,7 @@ async function renderProductDetail() {
 
   detailEl.style.display = "block";
   notFoundEl.style.display = "none";
+  saveRecentProduct(product);
   renderProduct(detailEl, product, source);
 }
 
@@ -90,9 +91,24 @@ const SOURCE_LABELS = {
 function renderProduct(container, product, source) {
   container.innerHTML = "";
 
-  // ผู้ใช้เสนอแก้ไขได้เสมอแม้จะพบข้อมูลแล้ว — ส่งเข้าคิวให้ผู้ดูแลอนุมัติ ไม่ได้แก้ข้อมูลบนเว็บทันที
+  // แถบด้านบน: ปุ่มย้อนกลับ + ปุ่มเสนอแก้ไขข้อมูล
   const toolbar = document.createElement("div");
-  toolbar.className = "detail-toolbar";
+  toolbar.className = "detail-toolbar detail-toolbar-split";
+
+  const backBtn = document.createElement("button");
+  backBtn.type = "button";
+  backBtn.className = "btn btn-secondary btn-small";
+  backBtn.appendChild(icon("arrow-left", { size: 16 }));
+  backBtn.appendChild(document.createTextNode("ย้อนกลับ"));
+  backBtn.addEventListener("click", () => {
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.location.href = "index.html";
+    }
+  });
+  toolbar.appendChild(backBtn);
+
   const editLink = document.createElement("a");
   editLink.className = "btn btn-secondary btn-small";
   editLink.href = getSubmitProductUrl(product.barcode, product.name, product.id);
@@ -103,8 +119,15 @@ function renderProduct(container, product, source) {
   container.appendChild(toolbar);
 
   const img = document.createElement("img");
+  const isPlaceholder = !product.image_url || product.image_url.includes("placeholder-product.svg");
   img.src = product.image_url || "assets/images/placeholder-product.svg";
   img.alt = product.name || "สินค้า";
+  if (isPlaceholder) img.classList.add("is-placeholder");
+  img.onerror = () => {
+    img.onerror = null;
+    img.src = "assets/images/placeholder-product.svg";
+    img.classList.add("is-placeholder");
+  };
   container.appendChild(img);
 
   const h1 = document.createElement("h1");
@@ -117,19 +140,35 @@ function renderProduct(container, product, source) {
     badgeRow.appendChild(createBadge(CATEGORY_LABELS[product.category]));
   }
   if (product.product_type) badgeRow.appendChild(createBadge(product.product_type));
+  if (product.barcode) badgeRow.appendChild(createBadge(`บาร์โค้ด ${product.barcode}`));
   badgeRow.appendChild(createBadge(SOURCE_LABELS[source]));
   container.appendChild(badgeRow);
 
   const scoreRow = createScoreRow(product);
   if (scoreRow) container.appendChild(scoreRow);
 
+  // แจ้งเตือนอัตโนมัติตามโปรไฟล์แพ้อาหารและเป้าหมายสุขภาพของผู้ใช้
+  const profileAlerts = createProfileAlertSection(product);
+  if (profileAlerts) container.appendChild(profileAlerts);
+
   // แสดงไว้ด้านบนให้เห็นก่อน ผู้ใช้จะได้รู้ว่า "ไม่มีข้อมูล" ด้านล่างเป็นเพราะฐานข้อมูลยังไม่ครบ ไม่ใช่เว็บพัง
   if (source === "openfoodfacts" && product.missing_sections?.length > 0) {
     container.appendChild(createIncompleteNotice(product));
   }
 
-  // ผักผลไม้สดจาก USDA ไม่มี id/บาร์โค้ดให้หน้า AI Assistant โหลดซ้ำ
-  if (product.id || product.barcode) {
+  // ปุ่มหลัก: เพิ่มเข้าของในบ้าน (ส่งข้อมูลสินค้าไปเติมในฟอร์มทันที) + ให้ AI ช่วยอธิบาย
+  const mainActions = document.createElement("div");
+  mainActions.className = "hero-actions detail-main-actions";
+
+  const addPantryLink = document.createElement("a");
+  addPantryLink.className = "btn btn-primary";
+  addPantryLink.href = getAddToPantryUrl(product);
+  addPantryLink.appendChild(icon("plus", { size: 18 }));
+  addPantryLink.appendChild(document.createTextNode("เพิ่มเข้าของในบ้าน"));
+  mainActions.appendChild(addPantryLink);
+
+  const hasExplainableData = Boolean(product.ingredients || cleanNutrition(product.nutrition));
+  if ((product.id || product.barcode) && hasExplainableData) {
     const aiLink = document.createElement("a");
     aiLink.className = "btn btn-secondary";
     aiLink.href = product.id
@@ -137,8 +176,9 @@ function renderProduct(container, product, source) {
       : `ai-assistant.html?barcode=${encodeURIComponent(product.barcode)}`;
     aiLink.appendChild(icon("bot", { size: 18 }));
     aiLink.appendChild(document.createTextNode("ให้ AI ช่วยอธิบาย"));
-    container.appendChild(aiLink);
+    mainActions.appendChild(aiLink);
   }
+  container.appendChild(mainActions);
 
   container.appendChild(createNutritionSection(product.nutrition));
 
@@ -167,6 +207,63 @@ const NOVA_LABELS = {
 };
 
 // Nutri-Score (A-E) และ NOVA (1-4) เป็นค่าที่ Open Food Facts คำนวณไว้ เราแค่นำมาแสดง ไม่ได้คำนวณเอง
+function createProfileAlertSection(product) {
+  if (typeof getUserHealthProfile !== "function") return null;
+  const profile = getUserHealthProfile();
+  const hasProfile = profile.allergens.length > 0 || profile.diets.length > 0;
+
+  if (!hasProfile) {
+    const tip = document.createElement("p");
+    tip.className = "profile-tip-line";
+    tip.appendChild(icon("shield-check", { size: 16 }));
+    tip.appendChild(document.createTextNode("ตั้งค่า "));
+    const link = document.createElement("a");
+    link.href = "login.html#health-profile-section";
+    link.textContent = "สิ่งที่แพ้ / เป้าหมายสุขภาพ";
+    tip.appendChild(link);
+    tip.appendChild(document.createTextNode(" เพื่อให้ระบบเตือนอัตโนมัติ"));
+    return tip;
+  }
+
+  const { matchedAllergens, dietNotes } = evaluateProductForProfile(product, profile);
+  if (matchedAllergens.length === 0 && dietNotes.length === 0) return null;
+
+  const wrap = document.createElement("div");
+  wrap.className = "profile-alerts-wrap";
+
+  if (matchedAllergens.length > 0) {
+    const box = document.createElement("section");
+    box.className = "danger-box";
+    const head = document.createElement("strong");
+    head.className = "section-title";
+    head.appendChild(icon("triangle-alert", { size: 18 }));
+    head.appendChild(
+      document.createTextNode(
+        `ระวัง! พบสารก่อภูมิแพ้ที่คุณตั้งค่าไว้: ${matchedAllergens.map((a) => a.label).join(", ")}`
+      )
+    );
+    box.appendChild(head);
+    const sub = document.createElement("p");
+    sub.textContent = "ตรวจพบคำที่เกี่ยวข้องในข้อมูลสินค้า โปรดตรวจสอบฉลากจริงบนบรรจุภัณฑ์อีกครั้งก่อนบริโภค";
+    box.appendChild(sub);
+    wrap.appendChild(box);
+  }
+
+  if (dietNotes.length > 0) {
+    const row = document.createElement("div");
+    row.className = "diet-notes-row";
+    dietNotes.forEach((note) => {
+      const pill = document.createElement("span");
+      pill.className = `status-pill ${note.tone === "good" ? "status-ok" : "status-soon"}`;
+      pill.textContent = note.message;
+      row.appendChild(pill);
+    });
+    wrap.appendChild(row);
+  }
+
+  return wrap;
+}
+
 function createScoreRow(product) {
   if (!product.nutriscore_grade && !product.nova_group) return null;
   const row = document.createElement("p");
@@ -233,12 +330,6 @@ function createIncompleteNotice(product) {
   offLink.textContent = "ช่วยเพิ่มข้อมูลใน Open Food Facts";
   actions.appendChild(offLink);
 
-  const adminLink = document.createElement("a");
-  adminLink.className = "btn btn-secondary";
-  adminLink.href = `admin.html?barcode=${encodeURIComponent(product.barcode)}`;
-  adminLink.textContent = "ผู้ดูแล: เพิ่มข้อมูลจากฉลากเข้าระบบ";
-  actions.appendChild(adminLink);
-
   box.appendChild(actions);
   return box;
 }
@@ -267,7 +358,8 @@ function createBadge(text) {
 
 function createFieldSection(title, value, extraClass) {
   const section = document.createElement("section");
-  if (extraClass) section.className = extraClass;
+  // ใช้กล่องเตือนสีเหลืองเฉพาะเมื่อมีข้อมูลจริง (ไม่ให้ "ไม่มีข้อมูล" ดูเหมือนคำเตือนเร่งด่วน)
+  if (extraClass && value) section.className = extraClass;
 
   const h2 = document.createElement("h2");
   h2.textContent = title;

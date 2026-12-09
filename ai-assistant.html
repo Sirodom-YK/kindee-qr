@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#1d3a6e">
+<meta name="theme-color" content="#2f5d50">
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
 </head>
@@ -27,12 +27,13 @@
     <section class="card">
       <h2>เลือกสินค้า</h2>
       <p class="text-muted">
-        กรอกรหัสสินค้า (id) หรือบาร์โค้ด หรือกดปุ่ม "ให้ AI ช่วยอธิบายข้อมูลนี้" จากหน้ารายละเอียดสินค้า
+        พิมพ์ชื่อสินค้า เลขบาร์โค้ด หรือเลือกจากสินค้าที่ดูล่าสุด (หรือกดปุ่ม "ให้ AI ช่วยอธิบาย" จากหน้ารายละเอียดสินค้า)
       </p>
       <form id="load-product-form">
-        <input type="text" id="product-lookup-input" placeholder="รหัสสินค้า (id) หรือบาร์โค้ด">
+        <input type="text" id="product-lookup-input" placeholder="ชื่อสินค้า หรือเลขบาร์โค้ด">
         <button type="submit" class="btn btn-primary">โหลดข้อมูลสินค้า</button>
       </form>
+      <div id="ai-recent-picker" style="display:none; margin-top: 12px;"></div>
     </section>
 
     <section id="product-context" class="card" style="display:none;"></section>

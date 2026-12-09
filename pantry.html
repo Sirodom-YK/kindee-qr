@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#1d3a6e">
+<meta name="theme-color" content="#2f5d50">
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
 </head>
@@ -21,7 +21,48 @@
         <h1>ของในบ้าน</h1>
         <div id="pantry-household-line" class="household-line text-muted">กำลังโหลด...</div>
       </div>
-      <a class="btn btn-secondary btn-small" href="pantry-report.html"><i data-icon="chart-column" data-size="18"></i>รายงาน</a>
+      <a id="pantry-report-link" class="btn btn-secondary btn-small" href="pantry-report.html"><i data-icon="chart-column" data-size="18"></i>รายงาน</a>
+    </section>
+
+    <!-- ตัวอย่างสำหรับผู้ใช้ที่ยังไม่เข้าสู่ระบบ (ไม่ดีดไปหน้า login ทันที) -->
+    <section id="pantry-guest-preview" class="card guest-preview" style="display:none;">
+      <div id="pantry-pending-banner" class="pending-add-banner" style="display:none;"></div>
+      <h2>รู้ทันของใกล้หมดอายุ ก่อนต้องทิ้ง</h2>
+      <p class="text-muted">จดของกินและของใช้ในบ้าน แยกสีตามวันหมดอายุ แจ้งเตือนทุกเช้า 08:00 น. และแชร์รายการร่วมกับคนในบ้านหรือรูมเมทได้</p>
+
+      <div class="preview-samples" aria-hidden="true">
+        <div class="preview-row">
+          <div>
+            <strong>ขนมปังโฮลวีต</strong>
+            <span class="text-muted">ชั้นวาง · 1 แถว</span>
+          </div>
+          <span class="status-pill status-expired">หมดอายุเมื่อวาน</span>
+        </div>
+        <div class="preview-row">
+          <div>
+            <strong>นมยูเอชที รสจืด</strong>
+            <span class="text-muted">ตู้เย็น · 3 กล่อง</span>
+          </div>
+          <span class="status-pill status-soon">อีก 2 วัน</span>
+        </div>
+        <div class="preview-row">
+          <div>
+            <strong>ไข่ไก่สด</strong>
+            <span class="text-muted">ตู้เย็น · 10 ฟอง</span>
+          </div>
+          <span class="status-pill status-ok">อีก 10 วัน</span>
+        </div>
+      </div>
+
+      <ul class="preview-features">
+        <li><i data-icon="camera" data-size="18"></i><span>ถ่ายรูปวันหมดอายุ (พ.ศ./ค.ศ.) ให้ AI อ่านให้อัตโนมัติ</span></li>
+        <li><i data-icon="bell-ring" data-size="18"></i><span>แจ้งเตือนของใกล้หมดอายุล่วงหน้าทุกเช้า</span></li>
+        <li><i data-icon="users" data-size="18"></i><span>สร้างบ้านและเชิญสมาชิกมาดู/อัปเดตรายการร่วมกัน</span></li>
+      </ul>
+
+      <div class="hero-actions">
+        <a id="pantry-login-link" class="btn btn-primary btn-block" href="login.html?next=pantry.html">เข้าสู่ระบบ / สมัครสมาชิกฟรี</a>
+      </div>
     </section>
 
     <!-- ยังไม่มีบ้าน -->
@@ -35,6 +76,44 @@
     <section id="pantry-panel" style="display:none;">
       <!-- สรุปจำนวน: แตะเพื่อกรองดูเฉพาะกลุ่มนั้น -->
       <div class="summary-strip" id="summary-strip"></div>
+
+      <!-- เครื่องมือ AI ประจำบ้าน: คิดเมนูจากของใกล้หมด + ถ่ายใบเสร็จยกชุด -->
+      <div class="pantry-ai-bar">
+        <button type="button" id="ai-meal-btn" class="btn btn-secondary btn-small">
+          <i data-icon="sparkles" data-size="18"></i>AI คิดเมนูจากของใกล้หมด
+        </button>
+        <button type="button" id="receipt-open-btn" class="btn btn-secondary btn-small">
+          <i data-icon="file-text" data-size="18"></i>ถ่ายใบเสร็จยกชุด
+        </button>
+      </div>
+
+      <section id="ai-meal-panel" class="card" style="display:none;">
+        <div class="page-head">
+          <h2 class="section-title"><i data-icon="sparkles" data-size="20"></i>AI คิดเมนูจากของในบ้าน</h2>
+          <button type="button" id="close-ai-meal-btn" class="icon-btn" aria-label="ปิด"><i data-icon="x"></i></button>
+        </div>
+        <div id="ai-meal-body"></div>
+      </section>
+
+      <section id="receipt-panel" class="card" style="display:none;">
+        <div class="page-head">
+          <h2 class="section-title"><i data-icon="file-text" data-size="20"></i>นำเข้าจากใบเสร็จยกชุด</h2>
+          <button type="button" id="close-receipt-btn" class="icon-btn" aria-label="ปิด"><i data-icon="x"></i></button>
+        </div>
+        <p class="text-muted">ถ่ายรูปใบเสร็จร้านสะดวกซื้อหรือซูเปอร์มาร์เก็ต AI จะแยกรายการและประมาณวันหมดอายุให้ตรวจสอบก่อนบันทึก</p>
+        <div class="hero-actions" style="margin-top: 8px;">
+          <label class="btn btn-primary btn-small" for="receipt-photo-camera"><i data-icon="camera" data-size="18"></i>ถ่ายรูปใบเสร็จ</label>
+          <label class="btn btn-secondary btn-small" for="receipt-photo-file"><i data-icon="image" data-size="18"></i>เลือกจากเครื่อง</label>
+        </div>
+        <input type="file" id="receipt-photo-camera" accept="image/*" capture="environment" style="display:none;">
+        <input type="file" id="receipt-photo-file" accept="image/*" style="display:none;">
+        <p id="receipt-status" class="text-muted" style="display:none; margin-top: 10px;"></p>
+        <div id="receipt-review"></div>
+      </section>
+
+      <div class="pantry-search-wrap">
+        <input type="search" id="pantry-search-input" placeholder="ค้นหาของในบ้าน (ชื่อ หรือหมายเหตุ)..." aria-label="ค้นหาของในบ้าน">
+      </div>
 
       <div class="filter-bar">
         <div class="chip-group chip-scroll" id="filter-location" aria-label="กรองตามที่เก็บ"></div>
@@ -143,6 +222,7 @@
   <script src="js/supabase-config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/session.js"></script>
+  <script src="js/user-profile.js"></script>
   <script src="js/products-data.js"></script>
   <script src="js/nutrition.js"></script>
   <script src="js/openfoodfacts.js"></script>
@@ -153,5 +233,6 @@
   <script src="js/expiry-date.js"></script>
   <script src="js/pantry.js"></script>
   <script src="js/pantry-ocr.js"></script>
+  <script src="js/pantry-ai.js"></script>
 </body>
 </html>

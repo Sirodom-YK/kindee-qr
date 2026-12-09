@@ -37,6 +37,16 @@ async function readPantryItem(base64Data, mimeType) {
   return await callGeminiImageAction("read_pantry_item", base64Data, mimeType);
 }
 
+// ระบบของในบ้าน: ถ่ายรูปใบเสร็จรับเงินยกชุด → { items: [{ name, quantity, unit, price, item_type, location, estimated_shelf_days }] }
+async function readReceiptImage(base64Data, mimeType) {
+  return await callGeminiImageAction("read_receipt_image", base64Data, mimeType);
+}
+
+// ระบบของในบ้าน: ให้ AI คิดเมนูจากของใกล้หมดอายุ โดยคัดกรองสารก่อภูมิแพ้และปรับตามเป้าหมายสุขภาพ
+async function suggestMealsFromPantry({ items, allergens = [], diets = [] }) {
+  return await callGeminiAction("suggest_meals", JSON.stringify({ items, allergens, diets }));
+}
+
 // ค้นบาร์โค้ดในฐานข้อมูลสินค้าสากล UPCitemdb (ผ่าน edge function) — คืน result = null ถ้าไม่พบ
 async function lookupUpcItemDb(barcode) {
   return await callGeminiAction("upc_lookup", barcode);

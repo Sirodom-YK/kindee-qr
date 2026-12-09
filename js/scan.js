@@ -10,10 +10,10 @@ document.getElementById("manual-code-form").addEventListener("submit", (e) => {
   if (!value) return;
 
   stopBarcodeScanner();
-  handleScannedValue(value);
+  handleScannedValue(value, { fromManual: true });
 });
 
-async function handleScannedValue(rawValue) {
+async function handleScannedValue(rawValue, { fromManual = false } = {}) {
   // ไลบรารีสแกน QR และเครื่องมือสร้าง QR บางตัวแถมช่องว่าง/บรรทัดใหม่ติดมาด้วย
   // ถ้าไม่ตัดออกก่อน การจับคู่แบบตรงทุกตัวอักษรกับฐานข้อมูลจะไม่พบข้อมูลเลยแม้ค่าจะ "ดูเหมือน" ตรงกัน
   rawValue = rawValue.trim();
@@ -45,7 +45,7 @@ async function handleScannedValue(rawValue) {
     return;
   }
 
-  renderNotFound(resultEl, rawValue);
+  renderNotFound(resultEl, rawValue, { fromManual });
 }
 
 // รับเฉพาะ URL ที่เป็น http/https เท่านั้น ป้องกันไม่ให้เปิด scheme ที่อาจเป็นอันตราย
@@ -109,7 +109,7 @@ function renderUrlConfirmation(resultEl, url) {
   resultEl.appendChild(actions);
 }
 
-function renderNotFound(resultEl, rawValue) {
+function renderNotFound(resultEl, rawValue, { fromManual = false } = {}) {
   clearResultEl(resultEl);
 
   const p1 = document.createElement("p");
@@ -119,7 +119,7 @@ function renderNotFound(resultEl, rawValue) {
   const p2 = document.createElement("p");
   p2.className = "text-muted";
   p2.style.wordBreak = "break-all";
-  p2.textContent = `ข้อมูลที่สแกนได้: ${rawValue}`;
+  p2.textContent = `${fromManual ? "รหัสที่ค้นหา" : "ข้อมูลที่สแกนได้"}: ${rawValue}`;
   resultEl.appendChild(p2);
 
   const actions = document.createElement("div");
@@ -127,7 +127,7 @@ function renderNotFound(resultEl, rawValue) {
 
   const searchLink = document.createElement("a");
   searchLink.className = "btn btn-primary";
-  searchLink.href = "search.html";
+  searchLink.href = `search.html?q=${encodeURIComponent(rawValue)}`;
   searchLink.textContent = "ค้นหาด้วยชื่อสินค้า";
   actions.appendChild(searchLink);
 
@@ -139,7 +139,7 @@ function renderNotFound(resultEl, rawValue) {
 
   const submitLink = document.createElement("a");
   submitLink.className = "btn btn-secondary";
-  submitLink.href = getSubmitProductUrl(isLikelyBarcode(rawValue) ? rawValue : null);
+  submitLink.href = getSubmitProductUrl(rawValue);
   submitLink.textContent = "ส่งข้อมูลสินค้านี้ให้เรา";
   actions.appendChild(submitLink);
 
@@ -150,8 +150,8 @@ function renderNotFound(resultEl, rawValue) {
 function createScanAgainButton() {
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "btn btn-primary";
-  btn.textContent = "สแกนอีกครั้ง";
+  btn.className = "btn btn-secondary";
+  btn.textContent = "เปิดกล้องสแกนอีกครั้ง";
   btn.addEventListener("click", () => {
     const resultEl = document.getElementById("scan-result");
     resultEl.style.display = "none";

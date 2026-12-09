@@ -68,8 +68,8 @@ function mapOpenFoodFactsProduct(p, barcode) {
     // ชื่ออังกฤษ/ขนาด ใช้จัดอันดับผลค้นหาจากรูปฉลาก (js/label-match.js)
     name_en: p.product_name_en || null,
     quantity: p.quantity || null,
-    // API บาร์โค้ดส่ง brands เป็นข้อความ แต่ API ค้นหาส่งเป็น array
-    brand: (Array.isArray(p.brands) ? p.brands.join(", ") : p.brands) || null,
+    // API บาร์โค้ดส่ง brands เป็นข้อความ แต่ API ค้นหาส่งเป็น array และบางครั้งติด prefix ภาษา (เช่น "xx:lay-s")
+    brand: cleanBrandText(p.brands),
     barcode: barcode,
     qr_code_value: null,
     image_url: p.image_front_url || p.image_front_small_url || p.image_url || null,
@@ -128,4 +128,13 @@ function isValidNutriScore(grade) {
 function cleanTags(tags, transform = (tag) => tag) {
   if (!tags || tags.length === 0) return null;
   return tags.map((tag) => transform(tag.replace(/^[a-z]{2}:/, ""))).join(", ");
+}
+
+function cleanBrandText(brands) {
+  if (!brands) return null;
+  const list = Array.isArray(brands) ? brands : String(brands).split(",");
+  const cleaned = list
+    .map((item) => String(item).trim().replace(/^[a-z]{2}:/i, "").trim())
+    .filter(Boolean);
+  return cleaned.length > 0 ? Array.from(new Set(cleaned)).join(", ") : null;
 }

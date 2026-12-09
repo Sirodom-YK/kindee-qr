@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#1d3a6e">
+<meta name="theme-color" content="#2f5d50">
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
 </head>
@@ -43,6 +43,14 @@
         <span>ด้วยชื่อ แบรนด์ หรือเลขบาร์โค้ด</span>
       </a>
     </nav>
+
+    <section id="recent-section" style="display:none;">
+      <div class="section-head-row">
+        <h2>ดูล่าสุด</h2>
+        <button type="button" id="clear-recent-btn" class="text-btn">ล้างประวัติ</button>
+      </div>
+      <div class="product-grid" id="recent-grid"></div>
+    </section>
 
     <section>
       <h2>สินค้าในระบบ</h2>

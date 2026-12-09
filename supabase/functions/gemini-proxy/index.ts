@@ -113,6 +113,19 @@ const PANTRY_ITEM_PROMPT =
   `ห้ามเดาหรือแต่งข้อความที่อ่านจากภาพไม่ได้ชัดเจน ให้ใส่ null สำหรับฟิลด์ที่ไม่แน่ใจ ` +
   `item_type ให้ตัดสินจากชนิดของสินค้าที่เห็น ห้ามประเมินว่าสินค้าปลอดภัยหรือเป็นของแท้`;
 
+// อ่านใบเสร็จรับเงินยกชุด (7-Eleven, ซูเปอร์มาร์เก็ต ฯลฯ) → รายการสินค้าสำหรับนำเข้าของในบ้านทีเดียวหลายชิ้น
+const RECEIPT_IMAGE_PROMPT =
+  `ภาพนี้คือใบเสร็จรับเงินจากร้านสะดวกซื้อหรือซูเปอร์มาร์เก็ต (เช่น 7-Eleven, Lotus's, Big C, Tops) ` +
+  `ให้อ่านเฉพาะรายการสินค้าที่ซื้อจริง (ตัดบรรทัดส่วนลด ภาษี เงินทอน ยอดรวม คะแนนสะสม และถุงพลาสติกออก) ` +
+  `แล้วตอบกลับเป็น JSON รูปแบบนี้เท่านั้น ห้ามมีข้อความอื่นนอกเหนือจาก JSON:\n` +
+  `{"items": [{"name": "ชื่อสินค้าภาษาไทยที่อ่านง่าย (ขยายคำย่อใบเสร็จให้เข้าใจง่ายถ้าชัดเจน)", ` +
+  `"quantity": ตัวเลขจำนวน (ค่าเริ่มต้น 1), "unit": "หน่วยสั้น ๆ เช่น ชิ้น, ขวด, กล่อง, ถุง, แพ็ก", ` +
+  `"price": ตัวเลขราคาต่อรายการเป็นบาท หรือ null ถ้าอ่านไม่ชัด, ` +
+  `"item_type": "food"|"medicine"|"cosmetic"|"household"|"other", ` +
+  `"location": "fridge"|"freezer"|"pantry"|"bathroom"|"other", ` +
+  `"estimated_shelf_days": ประมาณการจำนวนวันก่อนหมดอายุแบบคร่าว ๆ สำหรับของสด/ขนมปัง/นม (เช่น 3, 7, 14, 30, 180) หรือ null ถ้าเดาไม่ได้}]}\n` +
+  `ห้ามแต่งรายการสินค้าที่ไม่มีในใบเสร็จ ถ้าอ่านไม่ได้เลยให้ตอบ {"items": []}`;
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -449,6 +462,106 @@ async function handleOffSearch(query?: string) {
   }
 }
 
+function parseReceiptJson(text: string) {
+  const obj = parseJsonObject(text);
+  const rawItems = Array.isArray(obj.items) ? obj.items.slice(0, 30) : [];
+  const validTypes = ["food", "medicine", "cosmetic", "household", "other"];
+  const validLocations = ["fridge", "freezer", "pantry", "bathroom", "other"];
+
+  const items = rawItems
+    .map((item: Record<string, unknown>) => {
+      const name = stringOrNull(item?.name);
+      if (!name) return null;
+      const qtyNum = Number(item?.quantity);
+      const priceNum = Number(item?.price);
+      const shelfNum = Number(item?.estimated_shelf_days);
+      return {
+        name: name.slice(0, 120),
+        quantity: Number.isFinite(qtyNum) && qtyNum > 0 && qtyNum <= 999 ? qtyNum : 1,
+        unit: (stringOrNull(item?.unit) || "ชิ้น").slice(0, 20),
+        price: Number.isFinite(priceNum) && priceNum >= 0 ? Math.round(priceNum * 100) / 100 : null,
+        item_type: validTypes.includes(item?.item_type as string) ? item.item_type : "food",
+        location: validLocations.includes(item?.location as string) ? item.location : "pantry",
+        estimated_shelf_days:
+          Number.isInteger(shelfNum) && shelfNum >= 1 && shelfNum <= 730 ? shelfNum : null,
+      };
+    })
+    .filter(Boolean);
+
+  return { items };
+}
+
+async function handleSuggestMeals(rawText?: string) {
+  if (typeof rawText !== "string" || rawText.trim() === "") {
+    return jsonResponse({ error: "ไม่มีรายการวัตถุดิบให้คิดเมนู" }, 400);
+  }
+  if (rawText.length > MAX_INPUT_LENGTH) {
+    return jsonResponse({ error: "ข้อมูลยาวเกินไป" }, 400);
+  }
+
+  let payload: { items?: unknown[]; allergens?: string[]; diets?: string[] } = {};
+  try {
+    payload = JSON.parse(rawText);
+  } catch {
+    return jsonResponse({ error: "รูปแบบข้อมูลวัตถุดิบไม่ถูกต้อง" }, 400);
+  }
+
+  const items = Array.isArray(payload.items) ? payload.items.slice(0, 20) : [];
+  if (items.length === 0) {
+    return jsonResponse({ error: "ยังไม่มีวัตถุดิบอาหารในรายการสำหรับคิดเมนู" }, 400);
+  }
+
+  const allergens = Array.isArray(payload.allergens) ? payload.allergens.slice(0, 15) : [];
+  const diets = Array.isArray(payload.diets) ? payload.diets.slice(0, 10) : [];
+
+  const prompt =
+    `คุณเป็นผู้ช่วยคิดเมนูอาหารง่าย ๆ สำหรับคนอยู่บ้านหรือหอพัก/คอนโด เพื่อช่วยใช้วัตถุดิบใกล้หมดอายุให้คุ้มค่า ` +
+    `จากรายการวัตถุดิบที่มีด้านล่าง ให้เสนอ 2-3 เมนูภาษาไทยที่ทำได้จริงในเวลาไม่นาน (ใช้ไมโครเวฟ กระทะไฟฟ้า หรือเตาแก๊สทั่วไป)\n` +
+    (allergens.length > 0
+      ? `ข้อห้ามสำคัญ: ห้ามใช้วัตถุดิบหรือส่วนผสมที่มีสารก่อภูมิแพ้เหล่านี้โดยเด็ดขาด: ${allergens.join(", ")}\n`
+      : "") +
+    (diets.length > 0
+      ? `เป้าหมายสุขภาพของผู้ใช้ (ควรปรับสูตรให้สอดคล้อง): ${diets.join(", ")}\n`
+      : "") +
+    `วัตถุดิบที่มี:\n${JSON.stringify(items)}\n\n` +
+    `ตอบกลับเป็น JSON รูปแบบนี้เท่านั้น ห้ามมีข้อความอื่นนอกเหนือจาก JSON:\n` +
+    `{"meals": [{"title": "ชื่อเมนู", "time_min": ตัวเลขเวลาทำเป็นนาที, ` +
+    `"ingredients_used": ["ชื่อวัตถุดิบจากคลังที่ใช้"], ` +
+    `"extra_ingredients": ["เครื่องปรุงหรือวัตถุดิบเสริมเล็กน้อย"], ` +
+    `"steps": ["ขั้นตอนที่ 1", "ขั้นตอนที่ 2"], ` +
+    `"tip": "เคล็ดลับสั้น ๆ หรือหมายเหตุความปลอดภัย/โภชนาการ"}]}`;
+
+  try {
+    const geminiRes = await callGemini([{ text: prompt }], true);
+    if (!geminiRes.ok) {
+      const errText = await geminiRes.text();
+      console.error("Gemini API error (suggest_meals):", errText);
+      return jsonResponse({ error: geminiErrorMessage(geminiRes.status) }, 502);
+    }
+    const geminiJson = await geminiRes.json();
+    const outputText: string | undefined =
+      geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!outputText) {
+      return jsonResponse({ error: "ไม่ได้รับคำตอบจาก AI" }, 502);
+    }
+    const obj = parseJsonObject(outputText);
+    const meals = Array.isArray(obj.meals)
+      ? obj.meals.slice(0, 4).map((m: Record<string, unknown>) => ({
+          title: stringOrNull(m?.title) || "เมนูแนะนำ",
+          time_min: intOrNull(m?.time_min, 1, 180) || 15,
+          ingredients_used: Array.isArray(m?.ingredients_used) ? m.ingredients_used.map(String).slice(0, 10) : [],
+          extra_ingredients: Array.isArray(m?.extra_ingredients) ? m.extra_ingredients.map(String).slice(0, 10) : [],
+          steps: Array.isArray(m?.steps) ? m.steps.map(String).slice(0, 8) : [],
+          tip: stringOrNull(m?.tip),
+        }))
+      : [];
+    return jsonResponse({ result: { meals } });
+  } catch (e) {
+    console.error("gemini-proxy suggest_meals error:", e);
+    return jsonResponse({ error: "เกิดข้อผิดพลาดในการเชื่อมต่อ AI" }, 500);
+  }
+}
+
 async function handleTextAction(action: string, text?: string) {
   if (typeof text !== "string" || text.trim() === "") {
     return jsonResponse({ error: "ไม่มีข้อความให้ประมวลผล" }, 400);
@@ -543,6 +656,14 @@ Deno.serve(async (req: Request) => {
 
   if (action === "read_pantry_item") {
     return await handleImageAction(action, image, PANTRY_ITEM_PROMPT, parsePantryItemJson);
+  }
+
+  if (action === "read_receipt_image") {
+    return await handleImageAction(action, image, RECEIPT_IMAGE_PROMPT, parseReceiptJson);
+  }
+
+  if (action === "suggest_meals") {
+    return await handleSuggestMeals(text);
   }
 
   return await handleTextAction(action, text);

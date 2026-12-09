@@ -10,6 +10,11 @@ function createProductCardElement(product) {
   const img = document.createElement("img");
   img.src = product.image_url || "assets/images/placeholder-product.svg";
   img.alt = product.name || "สินค้า";
+  img.loading = "lazy";
+  img.onerror = () => {
+    img.onerror = null;
+    img.src = "assets/images/placeholder-product.svg";
+  };
   card.appendChild(img);
 
   const h3 = document.createElement("h3");
