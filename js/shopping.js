@@ -5,6 +5,7 @@
 
 const shoppingState = {
   user: null,
+  isGuest: false,
   household: null,
   members: [], // [{ user_id, display_name }]
   restockItems: [],
@@ -18,12 +19,6 @@ const SPLIT_OPTIONS = [
 ];
 
 document.addEventListener("DOMContentLoaded", async () => {
-  shoppingState.user = await getCurrentUser();
-  if (!shoppingState.user) {
-    renderShoppingGuestPreview();
-    return;
-  }
-
   initShoppingTabs();
   renderChoiceChips(document.getElementById("restock-split-type"), SPLIT_OPTIONS, { value: "shared" });
   renderChoiceChips(document.getElementById("expense-split-type"), SPLIT_OPTIONS, { value: "shared" });
@@ -35,17 +30,88 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("promptpay-card").style.display = "none";
   });
 
+  const addGuestMemberBtn = document.getElementById("add-guest-member-btn");
+  if (addGuestMemberBtn) addGuestMemberBtn.addEventListener("click", handleAddGuestMember);
+
   const savedTarget = getSavedPromptPayId();
   if (savedTarget) document.getElementById("promptpay-target").value = savedTarget;
+
+  shoppingState.user = await getCurrentUser();
+  if (!shoppingState.user) {
+    await enterGuestShoppingMode();
+    return;
+  }
 
   await loadShoppingHousehold();
 });
 
-function renderShoppingGuestPreview() {
-  document.getElementById("shopping-household-line").textContent = "จดลิสต์ซื้อซ้ำและหารค่าของร่วมกับคนในบ้าน";
-  const here = window.location.pathname.split("/").pop() + window.location.search;
-  document.getElementById("shopping-login-link").href = `login.html?next=${encodeURIComponent(here)}`;
-  document.getElementById("shopping-guest-preview").style.display = "block";
+async function enterGuestShoppingMode() {
+  shoppingState.isGuest = true;
+  shoppingState.household = { id: "guest", name: "โหมดทดลอง (เครื่องนี้)" };
+  shoppingState.members = getGuestMembers();
+
+  document.getElementById("shopping-household-line").textContent = "โหมดทดลองใช้ฟรี · เก็บข้อมูลในเครื่องนี้";
+  document.getElementById("shopping-guest-banner").style.display = "flex";
+  document.getElementById("guest-members-card").style.display = "block";
+  document.getElementById("shopping-panel").style.display = "block";
+
+  renderGuestMembersUi();
+  populatePaidBySelect();
+  await Promise.all([loadRestockItems(), loadExpenses()]);
+}
+
+function renderGuestMembersUi() {
+  const wrap = document.getElementById("guest-members-chips");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  shoppingState.members.forEach((m) => {
+    const chip = document.createElement("span");
+    chip.className = "badge";
+    chip.textContent = m.display_name;
+    if (m.user_id !== "guest-me" && shoppingState.members.length > 1) {
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "badge-remove-btn";
+      rm.setAttribute("aria-label", `ลบ ${m.display_name}`);
+      rm.textContent = "×";
+      rm.addEventListener("click", () => {
+        shoppingState.members = shoppingState.members.filter((x) => x.user_id !== m.user_id);
+        saveGuestMembers(shoppingState.members);
+        renderGuestMembersUi();
+        populatePaidBySelect();
+        renderSettlementSummary();
+      });
+      chip.appendChild(rm);
+    }
+    wrap.appendChild(chip);
+  });
+}
+
+function handleAddGuestMember() {
+  const name = prompt("ชื่อเพื่อน / รูมเมทที่ต้องการเพิ่ม:");
+  if (!name || !name.trim()) return;
+  shoppingState.members = [
+    ...shoppingState.members,
+    { user_id: guestMakeId(), display_name: name.trim().slice(0, 30) },
+  ];
+  saveGuestMembers(shoppingState.members);
+  renderGuestMembersUi();
+  populatePaidBySelect();
+  renderSettlementSummary();
+}
+
+function populatePaidBySelect() {
+  const select = document.getElementById("expense-paid-by");
+  if (!select) return;
+  const meId = shoppingState.isGuest ? "guest-me" : shoppingState.user.id;
+  select.innerHTML = "";
+  shoppingState.members.forEach((m) => {
+    const opt = document.createElement("option");
+    opt.value = m.user_id;
+    opt.textContent = !shoppingState.isGuest && m.user_id === meId ? `${m.display_name} (ฉัน)` : m.display_name;
+    select.appendChild(opt);
+  });
+  select.value = meId;
 }
 
 function initShoppingTabs() {
@@ -83,6 +149,16 @@ async function loadShoppingHousehold() {
   line.appendChild(strong);
 
   document.getElementById("shopping-panel").style.display = "block";
+
+  if (typeof migrateGuestDataToHousehold === "function") {
+    const migrated = await migrateGuestDataToHousehold(shoppingState.household.id, shoppingState.user.id);
+    if (migrated.migratedTotal > 0) {
+      const banner = document.getElementById("shopping-migrate-banner");
+      banner.textContent = `ย้ายข้อมูลที่จดไว้ในโหมดทดลอง (${migrated.migratedTotal} รายการ) เข้าบ้าน "${shoppingState.household.name}" เรียบร้อยแล้ว!`;
+      banner.style.display = "block";
+    }
+  }
+
   await loadHouseholdMembers();
   await Promise.all([loadRestockItems(), loadExpenses()]);
   subscribeShoppingRealtime();
@@ -95,15 +171,7 @@ async function loadHouseholdMembers() {
     .eq("household_id", shoppingState.household.id);
 
   shoppingState.members = data || [];
-  const select = document.getElementById("expense-paid-by");
-  select.innerHTML = "";
-  shoppingState.members.forEach((m) => {
-    const opt = document.createElement("option");
-    opt.value = m.user_id;
-    opt.textContent = m.user_id === shoppingState.user.id ? `${m.display_name} (ฉัน)` : m.display_name;
-    select.appendChild(opt);
-  });
-  select.value = shoppingState.user.id;
+  populatePaidBySelect();
 }
 
 function getMemberName(userId) {
@@ -121,6 +189,12 @@ function showSchemaMissingNotice() {
 // ============ แท็บ 1: รายการซื้อซ้ำ ============
 
 async function loadRestockItems() {
+  if (shoppingState.isGuest) {
+    shoppingState.restockItems = getGuestRestockItems().sort((a, b) => Number(a.checked) - Number(b.checked));
+    renderRestockList();
+    return;
+  }
+
   const { data, error } = await supabaseClient
     .from("restock_items")
     .select("*")
@@ -150,6 +224,16 @@ async function handleAddRestock(e) {
   const split_type = getChoice("restock-split-type") || "shared";
 
   if (!name) return;
+
+  if (shoppingState.isGuest) {
+    addGuestRestockItem({ name, quantity, unit, estimated_price, split_type });
+    e.target.reset();
+    document.getElementById("restock-qty").value = "1";
+    document.getElementById("restock-unit").value = "ชิ้น";
+    setChoice("restock-split-type", "shared");
+    await loadRestockItems();
+    return;
+  }
 
   const { error } = await supabaseClient.from("restock_items").insert({
     household_id: shoppingState.household.id,
@@ -252,6 +336,14 @@ function renderRestockList() {
 }
 
 async function toggleRestockChecked(item, checked) {
+  if (shoppingState.isGuest) {
+    const all = getGuestRestockItems().map((it) =>
+      it.id === item.id ? { ...it, checked, updated_at: new Date().toISOString() } : it
+    );
+    saveGuestRestockItems(all);
+    await loadRestockItems();
+    return;
+  }
   await supabaseClient
     .from("restock_items")
     .update({ checked, updated_at: new Date().toISOString() })
@@ -260,11 +352,35 @@ async function toggleRestockChecked(item, checked) {
 }
 
 async function deleteRestockItem(id) {
+  if (shoppingState.isGuest) {
+    saveGuestRestockItems(getGuestRestockItems().filter((it) => it.id !== id));
+    await loadRestockItems();
+    return;
+  }
   await supabaseClient.from("restock_items").delete().eq("id", id);
   await loadRestockItems();
 }
 
 async function moveRestockToPantry(item) {
+  if (shoppingState.isGuest) {
+    const res = addGuestPantryItems([
+      { name: item.name, quantity: item.quantity, unit: item.unit, item_type: "food", location: "pantry" },
+    ]);
+    if (!res.ok && res.reason === "limit") {
+      alert(`ของในบ้านโหมดทดลองครบ ${res.max} รายการแล้ว — สมัครฟรีเพื่อบันทึกไม่จำกัดครับ`);
+      return;
+    }
+    if (typeof item.estimated_price === "number" && item.estimated_price > 0) {
+      addGuestExpenses([
+        { title: item.name, amount: item.estimated_price, split_type: item.split_type || "shared", paid_by: "guest-me" },
+      ]);
+    }
+    saveGuestRestockItems(getGuestRestockItems().filter((it) => it.id !== item.id));
+    await Promise.all([loadRestockItems(), loadExpenses()]);
+    alert(`ย้าย "${item.name}" เข้าของในบ้าน (เครื่องนี้) เรียบร้อยแล้ว`);
+    return;
+  }
+
   const { error } = await supabaseClient.from("pantry_items").insert({
     household_id: shoppingState.household.id,
     added_by: shoppingState.user.id,
@@ -298,6 +414,13 @@ async function moveRestockToPantry(item) {
 // ============ แท็บ 2: หารค่าของ & พร้อมเพย์ ============
 
 async function loadExpenses() {
+  if (shoppingState.isGuest) {
+    shoppingState.expenses = getGuestExpenses().sort((a, b) => Number(a.settled) - Number(b.settled));
+    renderSettlementSummary();
+    renderExpenseList();
+    return;
+  }
+
   const { data, error } = await supabaseClient
     .from("shared_expenses")
     .select("*")
@@ -323,10 +446,19 @@ async function handleAddExpense(e) {
   e.preventDefault();
   const title = document.getElementById("expense-title").value.trim();
   const amount = Number(document.getElementById("expense-amount").value);
-  const paid_by = document.getElementById("expense-paid-by").value || shoppingState.user.id;
+  const paid_by = document.getElementById("expense-paid-by").value || (shoppingState.isGuest ? "guest-me" : shoppingState.user.id);
   const split_type = getChoice("expense-split-type") || "shared";
 
   if (!title || !Number.isFinite(amount) || amount <= 0) return;
+
+  if (shoppingState.isGuest) {
+    addGuestExpenses([{ title, amount, split_type, paid_by }]);
+    e.target.reset();
+    document.getElementById("expense-paid-by").value = "guest-me";
+    setChoice("expense-split-type", "shared");
+    await loadExpenses();
+    return;
+  }
 
   const { error } = await supabaseClient.from("shared_expenses").insert({
     household_id: shoppingState.household.id,
@@ -487,11 +619,21 @@ async function handleGeneratePromptPay(e) {
 
 async function markAllSharedSettled(activeShared) {
   if (!confirm(`ยืนยันเคลียร์ยอดรายการส่วนกลางทั้งหมด ${activeShared.length} รายการ?`)) return;
-  const ids = activeShared.map((e) => e.id);
+  const ids = new Set(activeShared.map((e) => e.id));
+  if (shoppingState.isGuest) {
+    const now = new Date().toISOString();
+    saveGuestExpenses(
+      getGuestExpenses().map((e) => (ids.has(e.id) ? { ...e, settled: true, settled_at: now } : e))
+    );
+    document.getElementById("promptpay-card").style.display = "none";
+    await loadExpenses();
+    return;
+  }
+
   const { error } = await supabaseClient
     .from("shared_expenses")
     .update({ settled: true, settled_at: new Date().toISOString() })
-    .in("id", ids);
+    .in("id", Array.from(ids));
 
   if (error) {
     alert("อัปเดตไม่สำเร็จ กรุณาลองใหม่");
@@ -551,6 +693,11 @@ function renderExpenseList() {
     delBtn.appendChild(icon("trash-2", { size: 18 }));
     delBtn.addEventListener("click", async () => {
       if (!confirm(`ลบรายการ "${exp.title}"?`)) return;
+      if (shoppingState.isGuest) {
+        saveGuestExpenses(getGuestExpenses().filter((x) => x.id !== exp.id));
+        await loadExpenses();
+        return;
+      }
       await supabaseClient.from("shared_expenses").delete().eq("id", exp.id);
       await loadExpenses();
     });

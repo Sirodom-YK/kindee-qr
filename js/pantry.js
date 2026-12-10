@@ -23,6 +23,7 @@ const DATE_SHORTCUTS = [
 
 const pantryState = {
   user: null,
+  isGuest: false,
   household: null,
   members: {}, // user_id → display_name ใช้แสดงว่าใครเพิ่มของ
   items: [],
@@ -36,12 +37,6 @@ const pantryState = {
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
-  pantryState.user = await getCurrentUser();
-  if (!pantryState.user) {
-    renderGuestPreview();
-    return;
-  }
-
   renderChoiceChips(
     document.getElementById("filter-location"),
     labelsToOptions(LOCATION_LABELS, LOCATION_ICONS, "ทุกที่เก็บ"),
@@ -96,27 +91,40 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderItems();
   });
 
+  pantryState.user = await getCurrentUser();
+  if (!pantryState.user) {
+    await enterGuestPantryMode();
+    applyPrefillFromQuery();
+    return;
+  }
+
   await loadHousehold();
   applyPrefillFromQuery();
 });
 
-function renderGuestPreview() {
-  document.getElementById("pantry-household-line").textContent = "ติดตามวันหมดอายุและแชร์กับคนในบ้าน";
+async function enterGuestPantryMode() {
+  pantryState.isGuest = true;
+  pantryState.household = { id: "guest", name: "โหมดทดลอง (เครื่องนี้)" };
+  pantryState.members = { "guest-me": "ฉัน" };
+
+  document.getElementById("pantry-household-line").textContent = "โหมดทดลองใช้ฟรี · เก็บข้อมูลในเครื่องนี้";
   const reportLink = document.getElementById("pantry-report-link");
   if (reportLink) reportLink.style.display = "none";
 
-  const here = window.location.pathname.split("/").pop() + window.location.search;
-  document.getElementById("pantry-login-link").href = `login.html?next=${encodeURIComponent(here)}`;
+  document.getElementById("pantry-guest-banner").style.display = "flex";
+  document.getElementById("pantry-login-link").href = "login.html?next=pantry.html";
+  document.getElementById("pantry-panel").style.display = "block";
+  document.getElementById("add-item-btn").style.display = "inline-flex";
 
-  const params = new URLSearchParams(window.location.search);
-  const pendingName = params.get("name");
-  if (params.get("add") === "1" && pendingName) {
-    const banner = document.getElementById("pantry-pending-banner");
-    banner.textContent = `เข้าสู่ระบบเพื่อบันทึก "${pendingName}" เข้าของในบ้านของคุณ`;
-    banner.style.display = "block";
+  await loadItems();
+}
+
+function updateGuestBannerCount() {
+  if (!pantryState.isGuest) return;
+  const titleEl = document.getElementById("pantry-guest-title");
+  if (titleEl) {
+    titleEl.textContent = `โหมดทดลองใช้ฟรี (${pantryState.items.length}/${GUEST_MAX_PANTRY_ITEMS} รายการ · เก็บในเครื่องนี้)`;
   }
-
-  document.getElementById("pantry-guest-preview").style.display = "block";
 }
 
 function applyPrefillFromQuery() {
@@ -183,6 +191,16 @@ async function loadHousehold() {
   renderHouseholdLine(line, households);
   document.getElementById("pantry-panel").style.display = "block";
   document.getElementById("add-item-btn").style.display = "inline-flex";
+
+  if (typeof migrateGuestDataToHousehold === "function") {
+    const migrated = await migrateGuestDataToHousehold(pantryState.household.id, pantryState.user.id);
+    if (migrated.migratedTotal > 0) {
+      const banner = document.getElementById("pantry-migrate-banner");
+      banner.textContent = `ย้ายข้อมูลที่จดไว้ในโหมดทดลอง (${migrated.migratedTotal} รายการ) เข้าบ้าน "${pantryState.household.name}" เรียบร้อยแล้ว!`;
+      banner.style.display = "block";
+    }
+  }
+
   await Promise.all([loadMembers(), loadItems()]);
   subscribePantryRealtime();
 }
@@ -260,6 +278,21 @@ async function loadMembers() {
 }
 
 async function loadItems() {
+  if (pantryState.isGuest) {
+    const active = getGuestPantryItems()
+      .filter((item) => item.status === "active")
+      .sort((a, b) => {
+        if (!a.expiry_date && !b.expiry_date) return 0;
+        if (!a.expiry_date) return 1;
+        if (!b.expiry_date) return -1;
+        return a.expiry_date.localeCompare(b.expiry_date);
+      });
+    pantryState.items = active;
+    updateGuestBannerCount();
+    renderItems();
+    return;
+  }
+
   const { data, error } = await supabaseClient
     .from("pantry_items")
     .select("*")
@@ -506,18 +539,27 @@ function showRestockPrompt(item) {
   addBtn.textContent = "เพิ่มลงซื้อซ้ำ";
   addBtn.addEventListener("click", async () => {
     addBtn.disabled = true;
-    const { error } = await supabaseClient.from("restock_items").insert({
-      household_id: pantryState.household.id,
-      added_by: pantryState.user.id,
-      name: item.name,
-      quantity: 1,
-      unit: item.unit || "ชิ้น",
-      split_type: "shared",
-    });
-    if (error) {
-      text.textContent = "เพิ่มไม่สำเร็จ (ตรวจว่าได้รัน supabase/shopping-split.sql แล้ว)";
-      addBtn.disabled = false;
-      return;
+    if (pantryState.isGuest) {
+      addGuestRestockItem({
+        name: item.name,
+        quantity: 1,
+        unit: item.unit || "ชิ้น",
+        split_type: "shared",
+      });
+    } else {
+      const { error } = await supabaseClient.from("restock_items").insert({
+        household_id: pantryState.household.id,
+        added_by: pantryState.user.id,
+        name: item.name,
+        quantity: 1,
+        unit: item.unit || "ชิ้น",
+        split_type: "shared",
+      });
+      if (error) {
+        text.textContent = "เพิ่มไม่สำเร็จ (ตรวจว่าได้รัน supabase/shopping-split.sql แล้ว)";
+        addBtn.disabled = false;
+        return;
+      }
     }
     toast.innerHTML = "";
     const done = document.createElement("span");
@@ -545,6 +587,15 @@ function showRestockPrompt(item) {
 }
 
 async function updateItem(itemId, changes) {
+  if (pantryState.isGuest) {
+    const all = getGuestPantryItems().map((it) =>
+      it.id === itemId ? { ...it, ...changes, updated_at: new Date().toISOString() } : it
+    );
+    saveGuestPantryItems(all);
+    await loadItems();
+    return;
+  }
+
   const { error } = await supabaseClient
     .from("pantry_items")
     .update({ ...changes, updated_at: new Date().toISOString() })
@@ -661,6 +712,10 @@ async function lookupCode(code) {
 // ของที่บ้านนี้เคยบันทึกด้วยบาร์โค้ดเดียวกัน (รวมของที่ใช้หมด/ทิ้งไปแล้ว) — ใช้ชื่อที่คนในบ้านตั้งเอง
 async function findHouseholdItemByBarcode(code) {
   if (!pantryState.household) return null;
+  if (pantryState.isGuest) {
+    const found = getGuestPantryItems().find((i) => i.barcode === code);
+    return found ? { ...found, id: found.product_id, sourceLabel: "เคยบันทึกในเครื่องนี้" } : null;
+  }
   const { data, error } = await supabaseClient
     .from("pantry_items")
     .select("name, item_type, location, unit, image_url, product_id")
@@ -716,7 +771,12 @@ async function handleSaveItem(e) {
   let imageUrl = pantryState.lookup.imageUrl;
   if (pantryState.selectedImageFile) {
     try {
-      imageUrl = await uploadProductImage(pantryState.selectedImageFile);
+      if (pantryState.isGuest) {
+        const { base64, mimeType } = await resizeImageToBase64(pantryState.selectedImageFile, 320, 0.7);
+        imageUrl = `data:${mimeType};base64,${base64}`;
+      } else {
+        imageUrl = await uploadProductImage(pantryState.selectedImageFile);
+      }
     } catch (err) {
       submitBtn.disabled = false;
       alert(`อัปโหลดรูปไม่สำเร็จ: ${err.message}`);
@@ -739,6 +799,26 @@ async function handleSaveItem(e) {
     product_id: pantryState.lookup.productId,
     updated_at: new Date().toISOString(),
   };
+
+  if (pantryState.isGuest) {
+    if (pantryState.editingItem) {
+      const all = getGuestPantryItems().map((it) =>
+        it.id === pantryState.editingItem.id ? { ...it, ...payload } : it
+      );
+      saveGuestPantryItems(all);
+    } else {
+      const res = addGuestPantryItems([payload]);
+      if (!res.ok && res.reason === "limit") {
+        submitBtn.disabled = false;
+        alert(`โหมดทดลองบันทึกได้สูงสุด ${res.max} รายการ — เข้าสู่ระบบฟรีเพื่อบันทึกไม่จำกัดและซิงก์กับคนในบ้านครับ`);
+        return;
+      }
+    }
+    submitBtn.disabled = false;
+    closeItemForm();
+    await loadItems();
+    return;
+  }
 
   let error;
   if (pantryState.editingItem) {
@@ -771,6 +851,13 @@ async function handleDeleteItem() {
   if (!item) return;
   // ลบ = บันทึกผิด ไม่นับในรายงาน ต่างจาก "ใช้หมด/ทิ้ง" ที่นับในรายงาน
   if (!confirm(`ลบ "${item.name}" ออกจากรายการเลยใช่หรือไม่? (ใช้กรณีบันทึกผิด จะไม่นับในรายงาน)`)) {
+    return;
+  }
+
+  if (pantryState.isGuest) {
+    saveGuestPantryItems(getGuestPantryItems().filter((it) => it.id !== item.id));
+    closeItemForm();
+    await loadItems();
     return;
   }
 

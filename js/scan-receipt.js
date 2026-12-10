@@ -22,6 +22,21 @@ async function handleScanReceiptSelected(e) {
   const reviewEl = document.getElementById("scan-receipt-review");
   reviewEl.innerHTML = "";
   statusEl.style.display = "block";
+
+  const currentUser = await getCurrentUser();
+  if (!currentUser && typeof consumeGuestAiQuota === "function") {
+    const quota = consumeGuestAiQuota();
+    if (!quota.allowed) {
+      statusEl.textContent = `โหมดทดลองใช้ AI อ่านใบเสร็จครบ ${quota.limit} ครั้งของวันนี้แล้ว — สมัครสมาชิกฟรีเพื่อใช้งานต่อครับ`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-small";
+      link.href = "login.html?next=scan.html";
+      link.textContent = "เข้าสู่ระบบ / สมัครฟรี";
+      reviewEl.appendChild(link);
+      return;
+    }
+  }
+
   statusEl.textContent = "กำลังย่อภาพและให้ AI อ่านรายการจากใบเสร็จทั้งบิล...";
   statusEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
@@ -217,11 +232,39 @@ function renderScanReceiptReview(container, items) {
 
     const user = await getCurrentUser();
     if (!user) {
-      // ยังไม่ล็อกอิน → เก็บรายการไว้ชั่วคราวแล้วพาไปล็อกอิน กลับมาเปิดพร้อมบันทึกทันที
-      try {
-        localStorage.setItem(PENDING_RECEIPT_KEY, JSON.stringify(selected));
-      } catch {}
-      window.location.href = `login.html?next=${encodeURIComponent("pantry.html?import_receipt=1")}`;
+      // โหมดทดลอง: บันทึกลงของในบ้านในเครื่อง (localStorage) ทันทีโดยไม่บังคับล็อกอิน
+      const res = addGuestPantryItems(
+        selected.map((r) => ({
+          name: r.name,
+          item_type: r.item_type,
+          location: r.location,
+          quantity: r.quantity,
+          unit: r.unit,
+          expiry_date: r.expiry_date || null,
+          date_kind: "bbe",
+          note: typeof r.price === "number" ? `นำเข้าจากใบเสร็จ (฿${r.price})` : "นำเข้าจากใบเสร็จ",
+        }))
+      );
+      if (!res.ok && res.reason === "limit") {
+        alert(`โหมดทดลองบันทึกได้สูงสุด ${res.max} รายการ — เข้าสู่ระบบฟรีเพื่อบันทึกไม่จำกัดครับ`);
+        updateBtn();
+        return;
+      }
+      if (logExpensesCheckbox?.checked) {
+        const priced = selected.filter((r) => typeof r.price === "number" && r.price > 0);
+        if (priced.length > 0) {
+          addGuestExpenses(
+            priced.map((r) => ({
+              title: r.name,
+              amount: r.price,
+              split_type: r.split_type || "shared",
+              paid_by: "guest-me",
+              note: "นำเข้าจากใบเสร็จ",
+            }))
+          );
+        }
+      }
+      window.location.href = "pantry.html";
       return;
     }
 

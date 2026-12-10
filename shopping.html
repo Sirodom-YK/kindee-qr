@@ -24,31 +24,6 @@
       <a class="btn btn-secondary btn-small" href="pantry.html"><i data-icon="arrow-left" data-size="18"></i>ของในบ้าน</a>
     </section>
 
-    <!-- ตัวอย่างสำหรับผู้ใช้ที่ยังไม่เข้าสู่ระบบ -->
-    <section id="shopping-guest-preview" class="card guest-preview" style="display:none;">
-      <h2>จดลิสต์ซื้อซ้ำ &amp; หารค่าของกับรูมเมทแบบไม่งง</h2>
-      <p class="text-muted">แยกชัดเจนว่ารายการไหน "หารร่วมกัน" หรือ "จ่ายส่วนตัว" ซิงก์เรียลไทม์ทั้งบ้าน และสร้าง QR พร้อมเพย์เคลียร์ยอดได้ทันที</p>
-      <div class="preview-samples" aria-hidden="true">
-        <div class="preview-row">
-          <div>
-            <strong>นมยูเอชที รสจืด (1 แพ็ก)</strong>
-            <span class="text-muted">หารร่วมกัน · ฿110</span>
-          </div>
-          <span class="status-pill status-ok">ส่วนกลาง</span>
-        </div>
-        <div class="preview-row">
-          <div>
-            <strong>ขนมปังโฮลวีต</strong>
-            <span class="text-muted">จ่ายส่วนตัว · ฿42</span>
-          </div>
-          <span class="status-pill status-none">ส่วนตัว</span>
-        </div>
-      </div>
-      <div class="hero-actions">
-        <a id="shopping-login-link" class="btn btn-primary btn-block" href="login.html?next=shopping.html">เข้าสู่ระบบ / สมัครสมาชิกฟรี</a>
-      </div>
-    </section>
-
     <section id="shopping-no-household" class="card empty-state" style="display:none;">
       <i data-icon="users" data-size="40"></i>
       <h2>ยังไม่มีบ้าน</h2>
@@ -57,6 +32,15 @@
     </section>
 
     <section id="shopping-panel" style="display:none;">
+      <div id="shopping-guest-banner" class="guest-banner" style="display:none;">
+        <div>
+          <strong>โหมดทดลองใช้ฟรี (เก็บในเครื่องนี้)</strong>
+          <p class="text-muted">ลองจดลิสต์ซื้อซ้ำ หารค่าของ และสร้าง QR พร้อมเพย์ได้เลย — เข้าสู่ระบบเพื่อซิงก์เรียลไทม์กับรูมเมท</p>
+        </div>
+        <a class="btn btn-primary btn-small" href="login.html?next=shopping.html">เข้าสู่ระบบ / ซิงก์</a>
+      </div>
+
+      <div id="shopping-migrate-banner" class="pending-add-banner" style="display:none;"></div>
       <p id="shopping-schema-notice" class="warning-box" style="display:none;"></p>
 
       <div class="segmented" id="shopping-tabs" role="tablist">
@@ -90,6 +74,15 @@
 
       <!-- แท็บ 2: หารค่าของ & พร้อมเพย์ -->
       <section id="tab-split" style="display:none;">
+        <!-- ตั้งชื่อเพื่อน/รูมเมทสำหรับหารในโหมดทดลอง -->
+        <section class="card" id="guest-members-card" style="display:none;">
+          <div class="section-head-row">
+            <h2 class="section-title"><i data-icon="users" data-size="20"></i>คนที่หารร่วมกัน</h2>
+            <button type="button" id="add-guest-member-btn" class="btn btn-secondary btn-small"><i data-icon="plus" data-size="16"></i>เพิ่มคน</button>
+          </div>
+          <div id="guest-members-chips" class="chip-group quick-chips" style="margin-top: 8px;"></div>
+        </section>
+
         <!-- สรุปยอดเคลียร์หนี้ระหว่างสมาชิก -->
         <section class="card" id="settlement-card">
           <h2 class="section-title"><i data-icon="users" data-size="20"></i>สรุปยอดหารร่วมกัน</h2>
@@ -150,6 +143,7 @@
   <script src="js/supabase-config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/session.js"></script>
+  <script src="js/guest-store.js"></script>
   <script src="js/pantry-common.js"></script>
   <script src="js/promptpay-qr.js"></script>
   <script src="js/shopping.js"></script>

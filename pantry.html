@@ -27,47 +27,6 @@
       </div>
     </section>
 
-    <!-- ตัวอย่างสำหรับผู้ใช้ที่ยังไม่เข้าสู่ระบบ (ไม่ดีดไปหน้า login ทันที) -->
-    <section id="pantry-guest-preview" class="card guest-preview" style="display:none;">
-      <div id="pantry-pending-banner" class="pending-add-banner" style="display:none;"></div>
-      <h2>รู้ทันของใกล้หมดอายุ ก่อนต้องทิ้ง</h2>
-      <p class="text-muted">จดของกินและของใช้ในบ้าน แยกสีตามวันหมดอายุ แจ้งเตือนทุกเช้า 08:00 น. และแชร์รายการร่วมกับคนในบ้านหรือรูมเมทได้</p>
-
-      <div class="preview-samples" aria-hidden="true">
-        <div class="preview-row">
-          <div>
-            <strong>ขนมปังโฮลวีต</strong>
-            <span class="text-muted">ชั้นวาง · 1 แถว</span>
-          </div>
-          <span class="status-pill status-expired">หมดอายุเมื่อวาน</span>
-        </div>
-        <div class="preview-row">
-          <div>
-            <strong>นมยูเอชที รสจืด</strong>
-            <span class="text-muted">ตู้เย็น · 3 กล่อง</span>
-          </div>
-          <span class="status-pill status-soon">อีก 2 วัน</span>
-        </div>
-        <div class="preview-row">
-          <div>
-            <strong>ไข่ไก่สด</strong>
-            <span class="text-muted">ตู้เย็น · 10 ฟอง</span>
-          </div>
-          <span class="status-pill status-ok">อีก 10 วัน</span>
-        </div>
-      </div>
-
-      <ul class="preview-features">
-        <li><i data-icon="camera" data-size="18"></i><span>ถ่ายรูปวันหมดอายุ (พ.ศ./ค.ศ.) ให้ AI อ่านให้อัตโนมัติ</span></li>
-        <li><i data-icon="bell-ring" data-size="18"></i><span>แจ้งเตือนของใกล้หมดอายุล่วงหน้าทุกเช้า</span></li>
-        <li><i data-icon="users" data-size="18"></i><span>สร้างบ้านและเชิญสมาชิกมาดู/อัปเดตรายการร่วมกัน</span></li>
-      </ul>
-
-      <div class="hero-actions">
-        <a id="pantry-login-link" class="btn btn-primary btn-block" href="login.html?next=pantry.html">เข้าสู่ระบบ / สมัครสมาชิกฟรี</a>
-      </div>
-    </section>
-
     <!-- ยังไม่มีบ้าน -->
     <section id="no-household" class="card empty-state" style="display:none;">
       <i data-icon="users" data-size="40"></i>
@@ -77,6 +36,16 @@
     </section>
 
     <section id="pantry-panel" style="display:none;">
+      <!-- แบนเนอร์โหมดทดลองใช้ฟรี (แสดงเฉพาะเมื่อยังไม่เข้าสู่ระบบ) -->
+      <div id="pantry-guest-banner" class="guest-banner" style="display:none;">
+        <div>
+          <strong id="pantry-guest-title">โหมดทดลองใช้ฟรี (เก็บในเครื่องนี้)</strong>
+          <p class="text-muted">เข้าสู่ระบบเพื่อซิงก์กับคนในบ้าน, แจ้งเตือนทุกเช้า 08:00 น. และเก็บไม่จำกัด — ของที่จดไว้จะถูกย้ายเข้าบัญชีให้อัตโนมัติ</p>
+        </div>
+        <a id="pantry-login-link" class="btn btn-primary btn-small" href="login.html?next=pantry.html">เข้าสู่ระบบ / ซิงก์</a>
+      </div>
+
+      <div id="pantry-migrate-banner" class="pending-add-banner" style="display:none;"></div>
       <!-- สรุปจำนวน: แตะเพื่อกรองดูเฉพาะกลุ่มนั้น -->
       <div class="summary-strip" id="summary-strip"></div>
 
@@ -227,6 +196,7 @@
   <script src="js/supabase-config.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/session.js"></script>
+  <script src="js/guest-store.js"></script>
   <script src="js/user-profile.js"></script>
   <script src="js/products-data.js"></script>
   <script src="js/nutrition.js"></script>

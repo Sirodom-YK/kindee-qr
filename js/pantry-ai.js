@@ -77,6 +77,23 @@ async function handleSuggestMealsClick() {
     return;
   }
 
+  if (pantryState.isGuest && typeof consumeGuestAiQuota === "function") {
+    const quota = consumeGuestAiQuota();
+    if (!quota.allowed) {
+      body.innerHTML = "";
+      const p = document.createElement("p");
+      p.className = "text-muted";
+      p.textContent = `โหมดทดลองใช้ AI ครบ ${quota.limit} ครั้งของวันนี้แล้ว — สมัครสมาชิกฟรีเพื่อใช้งานต่อและซิงก์กับคนในบ้าน`;
+      body.appendChild(p);
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-small";
+      link.href = "login.html?next=pantry.html";
+      link.textContent = "เข้าสู่ระบบ / สมัครฟรี";
+      body.appendChild(link);
+      return;
+    }
+  }
+
   // เลือกของใกล้หมด (<= 3 วัน) ก่อน ถ้าไม่มีให้ใช้รายการอาหารทั้งหมดในบ้านแทน
   const soonItems = foodItems.filter((item) => {
     const d = daysUntilExpiry(item.expiry_date);
@@ -215,6 +232,20 @@ async function handleReceiptSelected(e) {
   const reviewEl = document.getElementById("receipt-review");
   reviewEl.innerHTML = "";
   statusEl.style.display = "block";
+
+  if (pantryState.isGuest && typeof consumeGuestAiQuota === "function") {
+    const quota = consumeGuestAiQuota();
+    if (!quota.allowed) {
+      statusEl.textContent = `โหมดทดลองใช้ AI ครบ ${quota.limit} ครั้งของวันนี้แล้ว — สมัครสมาชิกฟรีเพื่อใช้งานต่อครับ`;
+      const link = document.createElement("a");
+      link.className = "btn btn-primary btn-small";
+      link.href = "login.html?next=pantry.html";
+      link.textContent = "เข้าสู่ระบบ / สมัครฟรี";
+      reviewEl.appendChild(link);
+      return;
+    }
+  }
+
   statusEl.textContent = "กำลังย่อภาพและให้ AI อ่านรายการจากใบเสร็จ...";
 
   let base64, mimeType;
@@ -402,7 +433,50 @@ function renderReceiptReview(container, items) {
 
   importBtn.addEventListener("click", async () => {
     const selected = rows.filter((r) => r.checked && r.name);
-    if (selected.length === 0 || !pantryState.household || !pantryState.user) return;
+    if (selected.length === 0) return;
+
+    if (pantryState.isGuest) {
+      const res = addGuestPantryItems(
+        selected.map((r) => ({
+          name: r.name,
+          item_type: r.item_type,
+          location: r.location,
+          quantity: r.quantity,
+          unit: r.unit,
+          expiry_date: r.expiry_date || null,
+          date_kind: "bbe",
+          note: typeof r.price === "number" ? `นำเข้าจากใบเสร็จ (฿${r.price})` : "นำเข้าจากใบเสร็จ",
+        }))
+      );
+      if (!res.ok && res.reason === "limit") {
+        alert(`โหมดทดลองบันทึกได้สูงสุด ${res.max} รายการ — เข้าสู่ระบบฟรีเพื่อบันทึกไม่จำกัดครับ`);
+        return;
+      }
+      if (logExpensesCheckbox?.checked) {
+        const priced = selected.filter((r) => typeof r.price === "number" && r.price > 0);
+        if (priced.length > 0) {
+          addGuestExpenses(
+            priced.map((r) => ({
+              title: r.name,
+              amount: r.price,
+              split_type: r.split_type || "shared",
+              paid_by: "guest-me",
+              note: "นำเข้าจากใบเสร็จ",
+            }))
+          );
+        }
+      }
+      if (res.truncated) {
+        alert(`นำเข้าได้ ${res.addedCount} รายการ (ครบโควตาโหมดทดลอง ${res.max} รายการแล้ว — สมัครฟรีเพื่อบันทึกไม่จำกัด)`);
+      }
+      document.getElementById("receipt-panel").style.display = "none";
+      document.getElementById("receipt-review").innerHTML = "";
+      document.getElementById("receipt-status").style.display = "none";
+      await loadItems();
+      return;
+    }
+
+    if (!pantryState.household || !pantryState.user) return;
 
     importBtn.disabled = true;
     importBtn.textContent = "กำลังบันทึก...";
