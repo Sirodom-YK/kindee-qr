@@ -53,8 +53,8 @@ applyTheme(getPreferredTheme());
 
 async function loadPartials() {
   const [headerHtml, footerHtml] = await Promise.all([
-    fetch("partials/header.html").then((r) => r.text()),
-    fetch("partials/footer.html").then((r) => r.text()),
+    fetch("partials/header.html?v=3", { cache: "no-cache" }).then((r) => r.text()),
+    fetch("partials/footer.html?v=3", { cache: "no-cache" }).then((r) => r.text()),
   ]);
 
   document.getElementById("site-header").innerHTML = headerHtml;
