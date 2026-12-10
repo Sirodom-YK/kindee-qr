@@ -50,12 +50,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderChoiceChips(
     document.getElementById("item-type"),
     labelsToOptions(ITEM_TYPE_LABELS, ITEM_TYPE_ICONS),
-    { value: "food" }
+    { value: "food", onChange: (val) => toggleCustomField("item-custom-type", val === "other", true) }
   );
   renderChoiceChips(
     document.getElementById("item-location"),
     labelsToOptions(LOCATION_LABELS, LOCATION_ICONS),
-    { value: "pantry" }
+    { value: "pantry", onChange: (val) => toggleCustomField("item-custom-location", val === "other", true) }
   );
   renderChoiceChips(
     document.getElementById("item-date-kind"),
@@ -321,7 +321,9 @@ function renderItems() {
       (!pantryState.statusFilter || getExpiryStatus(item) === pantryState.statusFilter) &&
       (!query ||
         (item.name && item.name.toLowerCase().includes(query)) ||
-        (item.note && item.note.toLowerCase().includes(query)))
+        (item.note && item.note.toLowerCase().includes(query)) ||
+        (item.custom_type && item.custom_type.toLowerCase().includes(query)) ||
+        (item.custom_location && item.custom_location.toLowerCase().includes(query)))
   );
 
   renderSummary();
@@ -440,8 +442,14 @@ function createItemCard(item, status) {
 
   const meta = document.createElement("p");
   meta.className = "text-muted";
+  const locationText =
+    item.location === "other" && item.custom_location
+      ? item.custom_location
+      : LOCATION_LABELS[item.location];
+  const customTypeText = item.item_type === "other" && item.custom_type ? item.custom_type : null;
   meta.textContent = [
-    LOCATION_LABELS[item.location],
+    customTypeText,
+    locationText,
     `${formatQuantity(item.quantity)} ${item.unit}`,
     item.expiry_date && `${DATE_KIND_LABELS[item.date_kind]} ${formatThaiDate(item.expiry_date)}`,
   ]
@@ -611,6 +619,13 @@ async function updateItem(itemId, changes) {
 
 // ============ ฟอร์มเพิ่ม/แก้ไข ============
 
+function toggleCustomField(inputId, show, shouldFocus = false) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  input.style.display = show ? "block" : "none";
+  if (show && shouldFocus) input.focus();
+}
+
 function openItemForm(item) {
   pantryState.editingItem = item;
   pantryState.selectedImageFile = null;
@@ -626,9 +641,15 @@ function openItemForm(item) {
   setLookupStatus("");
   document.getElementById("item-code-input").value = "";
 
+  const itemType = item?.item_type || "food";
+  const itemLocation = item?.location || "pantry";
   document.getElementById("item-name").value = item?.name || "";
-  setChoice("item-type", item?.item_type || "food");
-  setChoice("item-location", item?.location || "pantry");
+  setChoice("item-type", itemType);
+  setChoice("item-location", itemLocation);
+  document.getElementById("item-custom-type").value = item?.custom_type || "";
+  document.getElementById("item-custom-location").value = item?.custom_location || "";
+  toggleCustomField("item-custom-type", itemType === "other");
+  toggleCustomField("item-custom-location", itemLocation === "other");
   document.getElementById("item-quantity").value = item ? formatQuantity(item.quantity) : "1";
   document.getElementById("item-unit").value = item?.unit || "ชิ้น";
   document.getElementById("item-expiry").value = item?.expiry_date || "";
@@ -785,10 +806,18 @@ async function handleSaveItem(e) {
   }
 
   const note = document.getElementById("item-note").value.trim();
+  const chosenType = getChoice("item-type") || "other";
+  const chosenLocation = getChoice("item-location") || "other";
+  const customType =
+    chosenType === "other" ? document.getElementById("item-custom-type").value.trim() || null : null;
+  const customLocation =
+    chosenLocation === "other" ? document.getElementById("item-custom-location").value.trim() || null : null;
   const payload = {
     name: document.getElementById("item-name").value.trim(),
-    item_type: getChoice("item-type") || "other",
-    location: getChoice("item-location") || "other",
+    item_type: chosenType,
+    location: chosenLocation,
+    custom_type: customType,
+    custom_location: customLocation,
     quantity: Number(document.getElementById("item-quantity").value),
     unit: document.getElementById("item-unit").value.trim() || "ชิ้น",
     expiry_date: noExpiry ? null : expiryDate,
