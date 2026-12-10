@@ -45,7 +45,7 @@ const OFF_SEARCH_URL = "https://search.openfoodfacts.org/search";
 const OFF_SEARCH_FIELDS =
   "code,product_name,product_name_th,product_name_en,brands,quantity,image_front_url,image_front_small_url,categories";
 // Open Food Facts ขอให้ทุกแอประบุชื่อตัวเองใน User-Agent
-const OFF_USER_AGENT = "KinDeeQR/1.0 (student project)";
+const OFF_USER_AGENT = "KinDeeQR/1.0";
 
 const MAX_INPUT_LENGTH = 4000;
 const MAX_IMAGE_BASE64_LENGTH = 6_000_000; // ~4.4MB ไฟล์จริง กันไม่ให้ส่งรูปใหญ่เกินจำเป็น

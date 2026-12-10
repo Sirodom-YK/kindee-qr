@@ -195,14 +195,18 @@ function updateActionAvailability(product) {
 
 async function runAiAction(action, text, btn) {
   const resultEl = document.getElementById("ai-result");
+  const allBtns = Array.from(document.querySelectorAll("#ai-actions button[data-action]"));
   resultEl.style.display = "block";
-  btn.disabled = true;
-  renderStatus(resultEl, "กำลังให้ AI ช่วย...");
+  allBtns.forEach((b) => (b.disabled = true));
+  const originalLabel = btn.textContent;
+  btn.textContent = "กำลังให้ AI ช่วย...";
+  renderStatus(resultEl, "กำลังให้ AI วิเคราะห์ข้อมูล...");
   resultEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
   const response = await callGeminiAction(action, text);
 
-  btn.disabled = false;
+  btn.textContent = originalLabel;
+  if (currentProduct) updateActionAvailability(currentProduct);
 
   if (!response.ok) {
     renderStatus(resultEl, `เกิดข้อผิดพลาด: ${response.error}`);

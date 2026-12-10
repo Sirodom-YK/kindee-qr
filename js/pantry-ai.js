@@ -96,7 +96,7 @@ async function handleSuggestMealsClick() {
 
   // เลือกของใกล้หมด (<= 3 วัน) ก่อน ถ้าไม่มีให้ใช้รายการอาหารทั้งหมดในบ้านแทน
   const soonItems = foodItems.filter((item) => {
-    const d = daysUntilExpiry(item.expiry_date);
+    const d = item.expiry_date ? daysUntil(item.expiry_date) : null;
     return d !== null && d <= 3;
   });
   const targetItems = soonItems.length > 0 ? soonItems : foodItems.slice(0, 12);
@@ -119,7 +119,7 @@ async function handleSuggestMealsClick() {
       name: i.name,
       quantity: i.quantity,
       unit: i.unit,
-      daysLeft: daysUntilExpiry(i.expiry_date),
+      daysLeft: i.expiry_date ? daysUntil(i.expiry_date) : null,
     })),
     allergens: allergenLabels,
     diets: dietLabels,

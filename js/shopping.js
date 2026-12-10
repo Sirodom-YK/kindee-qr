@@ -47,6 +47,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   const addGuestMemberBtn = document.getElementById("add-guest-member-btn");
   if (addGuestMemberBtn) addGuestMemberBtn.addEventListener("click", handleAddGuestMember);
 
+  const restockDetails = document.getElementById("restock-form-details");
+  if (restockDetails) {
+    restockDetails.querySelector("summary")?.addEventListener("click", () => {
+      restockDetails.dataset.userToggled = "1";
+    });
+  }
+
   const savedTarget = getSavedPromptPayId();
   if (savedTarget) document.getElementById("promptpay-target").value = savedTarget;
 
@@ -64,7 +71,7 @@ async function enterGuestShoppingMode() {
   shoppingState.household = { id: "guest", name: "โหมดทดลอง (เครื่องนี้)" };
   shoppingState.members = getGuestMembers();
 
-  document.getElementById("shopping-household-line").textContent = "โหมดทดลองใช้ฟรี · เก็บข้อมูลในเครื่องนี้";
+  document.getElementById("shopping-household-line").textContent = "โหมดทดลอง (เก็บในเครื่องนี้)";
   document.getElementById("shopping-guest-banner").style.display = "flex";
   document.getElementById("guest-members-card").style.display = "block";
   document.getElementById("shopping-panel").style.display = "block";
@@ -272,9 +279,34 @@ async function handleAddRestock(e) {
   await loadRestockItems();
 }
 
+function showShoppingToast(message) {
+  const toast = document.getElementById("shopping-toast");
+  if (!toast) return;
+  toast.innerHTML = "";
+  toast.style.display = "flex";
+  const span = document.createElement("span");
+  span.textContent = message;
+  toast.appendChild(span);
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "icon-btn";
+  closeBtn.setAttribute("aria-label", "ปิด");
+  closeBtn.appendChild(icon("x", { size: 16 }));
+  closeBtn.addEventListener("click", () => {
+    toast.style.display = "none";
+  });
+  toast.appendChild(closeBtn);
+}
+
 function renderRestockList() {
   const container = document.getElementById("restock-list-container");
   container.innerHTML = "";
+
+  // ถ้ามีรายการอยู่แล้ว พับฟอร์มบนมือถือตอนโหลดครั้งแรกเพื่อให้เห็นรายการทันที
+  const details = document.getElementById("restock-form-details");
+  if (details && !details.dataset.userToggled) {
+    details.open = shoppingState.restockItems.length === 0;
+  }
 
   if (shoppingState.restockItems.length === 0) {
     const empty = document.createElement("div");
@@ -294,12 +326,15 @@ function renderRestockList() {
     const card = document.createElement("article");
     card.className = `card shopping-row${item.checked ? " is-checked" : ""}`;
 
+    const checkLabel = document.createElement("label");
+    checkLabel.className = "shopping-check-wrap";
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = Boolean(item.checked);
     cb.setAttribute("aria-label", `ซื้อ ${item.name} แล้ว`);
     cb.addEventListener("change", () => toggleRestockChecked(item, cb.checked));
-    card.appendChild(cb);
+    checkLabel.appendChild(cb);
+    card.appendChild(checkLabel);
 
     const body = document.createElement("div");
     body.className = "shopping-row-body";
@@ -391,7 +426,11 @@ async function moveRestockToPantry(item) {
     }
     saveGuestRestockItems(getGuestRestockItems().filter((it) => it.id !== item.id));
     await Promise.all([loadRestockItems(), loadExpenses()]);
-    alert(`ย้าย "${item.name}" เข้าของในบ้าน (เครื่องนี้) เรียบร้อยแล้ว`);
+    showShoppingToast(
+      typeof item.estimated_price === "number" && item.estimated_price > 0
+        ? `ย้าย "${item.name}" เข้าของในบ้านและบันทึกค่าใช้จ่าย ฿${item.estimated_price} แล้ว`
+        : `ย้าย "${item.name}" เข้าของในบ้านแล้ว`
+    );
     return;
   }
 
@@ -422,7 +461,11 @@ async function moveRestockToPantry(item) {
 
   await supabaseClient.from("restock_items").delete().eq("id", item.id);
   await Promise.all([loadRestockItems(), loadExpenses()]);
-  alert(`ย้าย "${item.name}" เข้าของในบ้านเรียบร้อยแล้ว`);
+  showShoppingToast(
+    typeof item.estimated_price === "number" && item.estimated_price > 0
+      ? `ย้าย "${item.name}" เข้าของในบ้านและบันทึกค่าใช้จ่าย ฿${item.estimated_price} แล้ว`
+      : `ย้าย "${item.name}" เข้าของในบ้านแล้ว`
+  );
 }
 
 // ============ แท็บ 2: หารค่าของ & พร้อมเพย์ ============

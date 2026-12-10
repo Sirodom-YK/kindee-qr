@@ -6,6 +6,7 @@ const nextPage = getSafeNextPage(new URLSearchParams(window.location.search).get
 const authRedirectUrl = new URL("login.html", window.location.href).href;
 
 document.addEventListener("DOMContentLoaded", async () => {
+  showLoginContextNotice();
   document.getElementById("auth-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-tab]");
     if (btn) showPanel(btn.dataset.tab);
@@ -27,6 +28,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.location.href = nextPage;
   }
 });
+
+function showLoginContextNotice() {
+  const rawNext = new URLSearchParams(window.location.search).get("next") || "";
+  const banner = document.getElementById("login-context-banner");
+  if (!banner || !rawNext) return;
+  let msg = "";
+  if (rawNext.startsWith("pantry-report.html")) {
+    msg = "เข้าสู่ระบบเพื่อดูรายงานสถิติของที่ใช้ทัน vs หมดอายุ (ย้อนหลัง 6 เดือน)";
+  } else if (rawNext.startsWith("household.html")) {
+    msg = "เข้าสู่ระบบเพื่อสร้างบ้าน เชิญรูมเมท และตั้งค่าแจ้งเตือนทุกเช้า";
+  } else if (rawNext.startsWith("shopping.html")) {
+    msg = "เข้าสู่ระบบเพื่อซิงก์ลิสต์ซื้อซ้ำและยอดหารค่าของแบบเรียลไทม์ (ข้อมูลในเครื่องจะย้ายเข้าบัญชีให้อัตโนมัติ)";
+  } else if (rawNext.startsWith("pantry.html")) {
+    msg = "เข้าสู่ระบบเพื่อซิงก์ของในบ้านข้ามเครื่องและเปิดแจ้งเตือน (ของที่จดไว้จะย้ายเข้าบัญชีให้อัตโนมัติ)";
+  }
+  if (msg) {
+    banner.textContent = msg;
+    banner.style.display = "block";
+  }
+}
 
 function showPanel(name) {
   document.querySelectorAll(".auth-panel").forEach((panel) => {

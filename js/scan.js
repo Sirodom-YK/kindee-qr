@@ -127,7 +127,7 @@ function renderNotFound(resultEl, rawValue, { fromManual = false } = {}) {
 
   const searchLink = document.createElement("a");
   searchLink.className = "btn btn-primary";
-  searchLink.href = `search.html?q=${encodeURIComponent(rawValue)}`;
+  searchLink.href = "search.html";
   searchLink.textContent = "ค้นหาด้วยชื่อสินค้า";
   actions.appendChild(searchLink);
 

@@ -73,7 +73,7 @@ function mapOpenFoodFactsProduct(p, barcode) {
     barcode: barcode,
     qr_code_value: null,
     image_url: p.image_front_url || p.image_front_small_url || p.image_url || null,
-    product_type: (Array.isArray(p.categories) ? p.categories.join(", ") : p.categories) || null,
+    product_type: cleanBrandText(p.categories),
     category: "packaged",
     ingredients: p.ingredients_text_th || p.ingredients_text || null,
     // Open Food Facts ไม่มีฟิลด์วิธีเก็บรักษา/คำเตือนโดยตรง จึงปล่อยเป็น null ตามจริง

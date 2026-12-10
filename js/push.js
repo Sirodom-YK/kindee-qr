@@ -24,6 +24,10 @@ function isInstalledApp() {
   return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 }
 
+function isInAppBrowser() {
+  return /Line\/|FBAN|FBAV|Instagram|Messenger/i.test(navigator.userAgent);
+}
+
 async function renderNotificationSection(user) {
   const section = document.getElementById("notification-section");
   section.style.display = "block";
@@ -34,6 +38,13 @@ async function renderNotificationSection(user) {
   h3.appendChild(icon("bell", { size: 20 }));
   h3.appendChild(document.createTextNode("แจ้งเตือนของใกล้หมดอายุ"));
   section.appendChild(h3);
+
+  if (isInAppBrowser()) {
+    section.appendChild(
+      createNote("เปิดเว็บในแอปแชท (LINE/Facebook/IG) จะรับแจ้งเตือนไม่ได้ — กรุณากดเปิดลิงก์นี้ใน Safari หรือ Chrome แทน")
+    );
+    return;
+  }
 
   const supported =
     window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -54,9 +65,16 @@ async function renderNotificationSection(user) {
     return;
   }
 
-  const registration = await navigator.serviceWorker.register("sw.js");
+  await navigator.serviceWorker.register("sw.js");
+  // รอให้ Service Worker พร้อมใช้งานจริงก่อน (สำคัญมากบนมือถือ/iOS กัน subscribe พังครั้งแรก)
+  const registration = await navigator.serviceWorker.ready;
   const subscription = await registration.pushManager.getSubscription();
   const permission = Notification.permission;
+
+  // ถ้าเครื่องนี้มี subscription อยู่แล้ว ให้ซิงก์ขึ้น Supabase เผื่อเคยหลุดหรือสลับบัญชี
+  if (subscription && permission === "granted") {
+    await saveSubscriptionToServer(subscription, user).catch(() => {});
+  }
 
   const status = createNote(
     permission === "denied"
@@ -82,7 +100,7 @@ async function renderNotificationSection(user) {
         else await subscribePush(registration, user);
       } catch (err) {
         console.error("push toggle error:", err);
-        alert("ตั้งค่าแจ้งเตือนไม่สำเร็จ กรุณาลองใหม่");
+        alert(`ตั้งค่าแจ้งเตือนไม่สำเร็จ (${err?.message || "ลองเปิดผ่าน Safari/Chrome แบบ HTTPS"})`);
       }
       await renderNotificationSection(user);
     });
@@ -94,7 +112,7 @@ async function renderNotificationSection(user) {
     testBtn.type = "button";
     testBtn.className = "btn btn-secondary";
     testBtn.textContent = "ส่งแจ้งเตือนทดสอบ";
-    testBtn.addEventListener("click", () => sendTestPush(testBtn));
+    testBtn.addEventListener("click", () => sendTestPush(testBtn, subscription, user));
     actions.appendChild(testBtn);
   }
   section.appendChild(actions);
@@ -116,16 +134,8 @@ function urlBase64ToUint8Array(base64Url) {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
-async function subscribePush(registration, user) {
-  const permission = await Notification.requestPermission();
-  if (permission !== "granted") return;
-
-  const subscription = await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-  });
+async function saveSubscriptionToServer(subscription, user) {
   const json = subscription.toJSON();
-
   const { error } = await supabaseClient.from("push_subscriptions").upsert(
     {
       user_id: user.id,
@@ -139,13 +149,28 @@ async function subscribePush(registration, user) {
   if (error) throw error;
 }
 
+async function subscribePush(registration, user) {
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") return;
+
+  const readyReg = await navigator.serviceWorker.ready;
+  const subscription = await readyReg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+  });
+  await saveSubscriptionToServer(subscription, user);
+}
+
 async function unsubscribePush(subscription) {
   await supabaseClient.from("push_subscriptions").delete().eq("endpoint", subscription.endpoint);
   await subscription.unsubscribe();
 }
 
-async function sendTestPush(btn) {
+async function sendTestPush(btn, subscription, user) {
   btn.disabled = true;
+  if (subscription && user) {
+    await saveSubscriptionToServer(subscription, user).catch(() => {});
+  }
   const { data, error } = await supabaseClient.functions.invoke("expiry-notifier", {
     body: { action: "test" },
   });
@@ -153,10 +178,13 @@ async function sendTestPush(btn) {
 
   if (error || data?.error) {
     console.error("test push error:", error?.message || data?.error);
-    alert("ส่งแจ้งเตือนทดสอบไม่สำเร็จ (ได้ deploy expiry-notifier และตั้ง VAPID secrets แล้วหรือยัง?)");
+    alert("ส่งแจ้งเตือนทดสอบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     return;
   }
-  btn.textContent = `ส่งแล้ว ${data.sent} เครื่อง`;
+  btn.textContent =
+    data.sent > 0
+      ? `ส่งแล้ว ${data.sent} เครื่อง (ไม่เด้งให้เช็กโหมดห้ามรบกวน)`
+      : "ยังไม่มีเครื่องที่รับได้ — ลองปิดแล้วเปิดใหม่";
 }
 
 // ============ แจ้งล่วงหน้ากี่วัน (ค่าเดียวกันทุกเครื่องของผู้ใช้คนนี้) ============

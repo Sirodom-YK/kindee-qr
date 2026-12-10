@@ -68,8 +68,8 @@ body {
   font-family: var(--font-base);
   font-size: 16px;
   line-height: 1.6;
-  /* เว้นที่ให้แถบเมนูล่างบนมือถือ + ขอบล่างของ iPhone */
-  padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
+  /* เว้นที่ให้แถบเมนูล่างและปุ่มลอยบนมือถือ + ขอบล่างของ iPhone ไม่บังปุ่มด้านล่าง */
+  padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 56px);
 }
 
 a {
@@ -1047,13 +1047,21 @@ textarea {
   gap: 6px;
   margin-top: var(--space-sm);
   flex-wrap: wrap;
+  align-items: center;
 }
 
 .item-actions .btn {
-  min-height: 36px;
-  padding: 0 10px;
-  font-size: 0.85rem;
+  min-height: 34px;
+  padding: 0 9px;
+  font-size: 0.82rem;
   gap: 4px;
+}
+
+.admin-form label.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 0;
 }
 
 .icon-btn {
@@ -1231,7 +1239,7 @@ textarea {
 
 @media (min-width: 768px) {
   body {
-    padding-bottom: calc(var(--bottom-nav-h) + 36px);
+    padding-bottom: calc(var(--bottom-nav-h) + 56px);
   }
 
   h1 { font-size: 2rem; }
@@ -1283,7 +1291,7 @@ textarea {
 
 /* เว้นที่ท้ายรายการ ไม่ให้ปุ่ม "เพิ่มของ" ที่ลอยอยู่บังปุ่มของรายการสุดท้าย */
 #pantry-groups {
-  padding-bottom: 88px;
+  padding-bottom: 112px;
 }
 
 /* ลิงก์ "Scan an Image File" ของ html5-qrcode ซ้ำกับปุ่มถ่ายรูป/เลือกรูปของเราเอง */
@@ -2113,9 +2121,10 @@ body[data-page="home"] .hero::after {
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
-.chip:hover {
+.chip:hover:not([aria-pressed="true"]):not([aria-checked="true"]) {
   border-color: var(--navy-100);
   background: var(--color-primary-soft);
+  color: var(--navy-900);
 }
 
 .chip:active {
@@ -2126,6 +2135,7 @@ body[data-page="home"] .hero::after {
 .chip[aria-checked="true"] {
   background: var(--olive-grad);
   border-color: transparent;
+  color: #ffffff;
   box-shadow: 0 4px 12px rgba(47, 93, 80, 0.25);
   animation: chip-pop 0.3s var(--ease-spring);
 }
@@ -2216,12 +2226,7 @@ textarea:focus {
 }
 
 .summary-strip strong {
-  animation: count-pop 0.45s var(--ease-spring) both;
-}
-
-@keyframes count-pop {
-  from { transform: scale(0.6); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  color: var(--navy-900);
 }
 
 .pantry-item {
@@ -2569,9 +2574,10 @@ html[data-theme="dark"] .chip {
   color: var(--color-text);
 }
 
-html[data-theme="dark"] .chip:hover {
+html[data-theme="dark"] .chip:hover:not([aria-pressed="true"]):not([aria-checked="true"]) {
   background: #273530;
   border-color: var(--navy-700);
+  color: var(--color-text);
 }
 
 html[data-theme="dark"] .chip[aria-pressed="true"],
@@ -2672,6 +2678,19 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   font-size: 0.84rem;
 }
 
+.guest-banner-compact {
+  padding: 10px 12px;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.guest-banner-compact span {
+  flex: 1;
+  min-width: 180px;
+  color: var(--navy-900);
+  font-weight: 500;
+}
+
 .badge-remove-btn {
   display: inline-grid;
   place-items: center;
@@ -2751,4 +2770,15 @@ html[data-theme="dark"] .guest-banner {
   object-fit: contain;
   border-radius: var(--radius-sm);
   background: var(--color-surface-warm);
+}
+
+
+.shopping-check-wrap {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin: -6px 0 -6px -6px;
+  cursor: pointer;
+  flex-shrink: 0;
 }

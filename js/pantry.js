@@ -107,7 +107,7 @@ async function enterGuestPantryMode() {
   pantryState.household = { id: "guest", name: "โหมดทดลอง (เครื่องนี้)" };
   pantryState.members = { "guest-me": "ฉัน" };
 
-  document.getElementById("pantry-household-line").textContent = "โหมดทดลองใช้ฟรี · เก็บข้อมูลในเครื่องนี้";
+  document.getElementById("pantry-household-line").textContent = "โหมดทดลอง (เก็บในเครื่องนี้)";
   const reportLink = document.getElementById("pantry-report-link");
   if (reportLink) reportLink.style.display = "none";
 
@@ -125,7 +125,7 @@ function updateGuestBannerCount() {
   if (!pantryState.isGuest) return;
   const titleEl = document.getElementById("pantry-guest-title");
   if (titleEl) {
-    titleEl.textContent = `โหมดทดลองใช้ฟรี (${pantryState.items.length}/${GUEST_MAX_PANTRY_ITEMS} รายการ · เก็บในเครื่องนี้)`;
+    titleEl.textContent = `โหมดทดลอง ${pantryState.items.length}/${GUEST_MAX_PANTRY_ITEMS} รายการ · ซิงก์ข้ามเครื่องและรับแจ้งเตือนได้ฟรี`;
   }
 }
 
@@ -507,81 +507,90 @@ function formatQuantity(quantity) {
 async function handleUseOne(item) {
   const remaining = Math.max(0, Number(item.quantity) - 1);
   if (remaining === 0) {
-    if (confirm(`"${item.name}" หมดแล้วใช่หรือไม่?`)) await finishItem(item, "used", true);
+    await finishItem(item, "used");
     return;
   }
   await updateItem(item.id, { quantity: remaining });
 }
 
-// used = ใช้หมด, discarded = ทิ้ง — ข้อมูลนี้ใช้ทำรายงาน "ใช้ทัน vs หมดอายุ"
-async function finishItem(item, status, skipConfirm = false) {
-  const question =
-    status === "used" ? `บันทึกว่าใช้ "${item.name}" หมดแล้ว?` : `บันทึกว่าทิ้ง "${item.name}"?`;
-  if (!skipConfirm && !confirm(question)) return;
-
+// used = ใช้หมด, discarded = ทิ้ง — ไม่เด้ง confirm() ขัดจังหวะ แต่แสดงแถบ "เลิกทำ (Undo)" แทน
+async function finishItem(item, status) {
+  const prevQuantity = item.quantity;
   await updateItem(item.id, {
     status,
     quantity: status === "used" ? 0 : item.quantity,
     finished_at: new Date().toISOString(),
   });
 
-  if (status === "used") {
-    showRestockPrompt(item);
-  }
+  showFinishToast(item, status, prevQuantity);
 }
 
-function showRestockPrompt(item) {
+function showFinishToast(item, status, prevQuantity) {
   const toast = document.getElementById("pantry-restock-toast");
   if (!toast) return;
   toast.innerHTML = "";
   toast.style.display = "flex";
 
   const text = document.createElement("span");
-  text.textContent = `ใช้ "${item.name}" หมดแล้ว — เพิ่มลงลิสต์ซื้อซ้ำไหม?`;
+  text.textContent =
+    status === "used" ? `ใช้ "${item.name}" หมดแล้ว` : `ทิ้ง "${item.name}" แล้ว`;
   toast.appendChild(text);
 
   const actions = document.createElement("div");
   actions.className = "restock-toast-actions";
 
-  const addBtn = document.createElement("button");
-  addBtn.type = "button";
-  addBtn.className = "btn btn-primary btn-small";
-  addBtn.textContent = "เพิ่มลงซื้อซ้ำ";
-  addBtn.addEventListener("click", async () => {
-    addBtn.disabled = true;
-    if (pantryState.isGuest) {
-      addGuestRestockItem({
-        name: item.name,
-        quantity: 1,
-        unit: item.unit || "ชิ้น",
-        split_type: "shared",
-      });
-    } else {
-      const { error } = await supabaseClient.from("restock_items").insert({
-        household_id: pantryState.household.id,
-        added_by: pantryState.user.id,
-        name: item.name,
-        quantity: 1,
-        unit: item.unit || "ชิ้น",
-        split_type: "shared",
-      });
-      if (error) {
-        text.textContent = "เพิ่มไม่สำเร็จ (ตรวจว่าได้รัน supabase/shopping-split.sql แล้ว)";
-        addBtn.disabled = false;
-        return;
+  if (status === "used") {
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "btn btn-primary btn-small";
+    addBtn.textContent = "+ ซื้อซ้ำ";
+    addBtn.addEventListener("click", async () => {
+      addBtn.disabled = true;
+      if (pantryState.isGuest) {
+        addGuestRestockItem({
+          name: item.name,
+          quantity: 1,
+          unit: item.unit || "ชิ้น",
+          split_type: "shared",
+        });
+      } else {
+        const { error } = await supabaseClient.from("restock_items").insert({
+          household_id: pantryState.household.id,
+          added_by: pantryState.user.id,
+          name: item.name,
+          quantity: 1,
+          unit: item.unit || "ชิ้น",
+          split_type: "shared",
+        });
+        if (error) {
+          text.textContent = "เพิ่มไม่สำเร็จ";
+          addBtn.disabled = false;
+          return;
+        }
       }
-    }
-    toast.innerHTML = "";
-    const done = document.createElement("span");
-    done.textContent = `เพิ่ม "${item.name}" ลงลิสต์ซื้อซ้ำแล้ว`;
-    toast.appendChild(done);
-    const goLink = document.createElement("a");
-    goLink.className = "btn btn-secondary btn-small";
-    goLink.href = "shopping.html";
-    goLink.textContent = "ดูลิสต์";
-    toast.appendChild(goLink);
+      toast.innerHTML = "";
+      const done = document.createElement("span");
+      done.textContent = `เพิ่ม "${item.name}" ลงลิสต์ซื้อซ้ำแล้ว`;
+      toast.appendChild(done);
+      const goLink = document.createElement("a");
+      goLink.className = "btn btn-secondary btn-small";
+      goLink.href = "shopping.html";
+      goLink.textContent = "ดูลิสต์";
+      toast.appendChild(goLink);
+    });
+    actions.appendChild(addBtn);
+  }
+
+  const undoBtn = document.createElement("button");
+  undoBtn.type = "button";
+  undoBtn.className = "btn btn-secondary btn-small";
+  undoBtn.textContent = "เลิกทำ";
+  undoBtn.addEventListener("click", async () => {
+    undoBtn.disabled = true;
+    await updateItem(item.id, { status: "active", quantity: prevQuantity, finished_at: null });
+    toast.style.display = "none";
   });
-  actions.appendChild(addBtn);
+  actions.appendChild(undoBtn);
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";

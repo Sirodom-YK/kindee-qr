@@ -32,15 +32,13 @@
     </section>
 
     <section id="shopping-panel" style="display:none;">
-      <div id="shopping-guest-banner" class="guest-banner" style="display:none;">
-        <div>
-          <strong>โหมดทดลองใช้ฟรี (เก็บในเครื่องนี้)</strong>
-          <p class="text-muted">ลองจดลิสต์ซื้อซ้ำ หารค่าของ และสร้าง QR พร้อมเพย์ได้เลย — เข้าสู่ระบบเพื่อซิงก์เรียลไทม์กับรูมเมท</p>
-        </div>
-        <a class="btn btn-primary btn-small" href="login.html?next=shopping.html">เข้าสู่ระบบ / ซิงก์</a>
+      <div id="shopping-guest-banner" class="guest-banner guest-banner-compact" style="display:none;">
+        <span>โหมดทดลอง (เก็บในเครื่องนี้) · เข้าสู่ระบบเพื่อซิงก์กับรูมเมท</span>
+        <a class="btn btn-primary btn-small" href="login.html?next=shopping.html">ซิงก์ / เข้าสู่ระบบ</a>
       </div>
 
       <div id="shopping-migrate-banner" class="pending-add-banner" style="display:none;"></div>
+      <div id="shopping-toast" class="restock-toast" style="display:none;"></div>
       <p id="shopping-schema-notice" class="warning-box" style="display:none;"></p>
 
       <div class="segmented" id="shopping-tabs" role="tablist">
@@ -50,9 +48,9 @@
 
       <!-- แท็บ 1: รายการซื้อซ้ำ -->
       <section id="tab-restock">
-        <section class="card">
-          <h2 class="section-title"><i data-icon="list-checks" data-size="20"></i>เพิ่มของที่ต้องซื้อ</h2>
-          <form id="restock-form" class="admin-form">
+        <details id="restock-form-details" class="card" open>
+          <summary class="section-title"><i data-icon="list-checks" data-size="20"></i>เพิ่มของที่ต้องซื้อ</summary>
+          <form id="restock-form" class="admin-form" style="margin-top: 10px;">
             <label>ชื่อของ *<input type="text" id="restock-name" required maxlength="200" placeholder="เช่น นมจืด, ไข่ไก่, น้ำยาล้างจาน"></label>
             <div class="form-row">
               <label>จำนวน<input type="number" id="restock-qty" min="1" step="any" value="1" required inputmode="decimal"></label>
@@ -67,7 +65,7 @@
             </div>
             <button type="submit" class="btn btn-primary btn-block"><i data-icon="plus"></i>เพิ่มลงลิสต์ซื้อซ้ำ</button>
           </form>
-        </section>
+        </details>
 
         <div id="restock-list-container"></div>
       </section>
