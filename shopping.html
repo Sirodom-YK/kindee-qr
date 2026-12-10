@@ -83,6 +83,26 @@
           <div id="guest-members-chips" class="chip-group quick-chips" style="margin-top: 8px;"></div>
         </section>
 
+        <!-- ฟอร์มบันทึกค่าใช้จ่าย (อยู่ด้านบนสุดให้จดง่าย) -->
+        <section class="card">
+          <h2 class="section-title"><i data-icon="plus" data-size="20"></i>บันทึกค่าของ</h2>
+          <form id="expense-form" class="admin-form">
+            <label>รายการ *<input type="text" id="expense-title" required maxlength="200" placeholder="เช่น ของเข้าตู้เย็น 7-Eleven, น้ำดื่มแพ็ก"></label>
+            <div class="form-row">
+              <label>ยอดเงิน (บาท) *<input type="number" id="expense-amount" min="0.01" step="0.01" required inputmode="decimal" placeholder="0.00"></label>
+              <label>ใครเป็นคนจ่าย<select id="expense-paid-by"></select></label>
+            </div>
+            <div class="field">
+              <span class="field-label">ประเภทการหาร</span>
+              <div class="chip-group" id="expense-split-type"></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block"><i data-icon="check"></i>บันทึกค่าใช้จ่าย</button>
+          </form>
+        </section>
+
+        <!-- ประวัติค่าของที่ซื้อ/จ่าย -->
+        <div id="expense-list-container"></div>
+
         <!-- สรุปยอดเคลียร์หนี้ระหว่างสมาชิก -->
         <section class="card" id="settlement-card">
           <h2 class="section-title"><i data-icon="users" data-size="20"></i>สรุปยอดหารร่วมกัน</h2>
@@ -116,24 +136,6 @@
           </div>
         </section>
 
-        <!-- ฟอร์มบันทึกค่าใช้จ่าย -->
-        <section class="card">
-          <h2 class="section-title"><i data-icon="plus" data-size="20"></i>บันทึกค่าของ</h2>
-          <form id="expense-form" class="admin-form">
-            <label>รายการ *<input type="text" id="expense-title" required maxlength="200" placeholder="เช่น ของเข้าตู้เย็น 7-Eleven, น้ำดื่มแพ็ก"></label>
-            <div class="form-row">
-              <label>ยอดเงิน (บาท) *<input type="number" id="expense-amount" min="0.01" step="0.01" required inputmode="decimal" placeholder="0.00"></label>
-              <label>ใครเป็นคนจ่าย<select id="expense-paid-by"></select></label>
-            </div>
-            <div class="field">
-              <span class="field-label">ประเภทการหาร</span>
-              <div class="chip-group" id="expense-split-type"></div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-block"><i data-icon="check"></i>บันทึกค่าใช้จ่าย</button>
-          </form>
-        </section>
-
-        <div id="expense-list-container"></div>
         <input type="file" id="expense-slip-input" accept="image/*" style="display:none;">
       </section>
     </section>
