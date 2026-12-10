@@ -158,9 +158,24 @@ function initMotion() {
     { rootMargin: "0px 0px -24px 0px", threshold: 0.05 }
   );
 
+  const SKIP_REVEAL_IDS = new Set([
+    "item-form-section",
+    "ai-meal-panel",
+    "receipt-panel",
+    "promptpay-card",
+    "scan-result",
+    "product-context",
+    "ai-actions",
+    "ai-result",
+    "no-household",
+    "join-invite-section",
+  ]);
+
   const prepare = (el) => {
     if (el.dataset.revealed) return;
     el.dataset.revealed = "1";
+    // ไม่ใส่ .reveal กับกล่องที่ซ่อนอยู่ (display:none) หรือฟอร์ม/พาเนลที่เปิดทีหลัง กันค้างที่ opacity:0
+    if (SKIP_REVEAL_IDS.has(el.id) || el.offsetParent === null) return;
     // หน่วงเวลาไล่ลำดับในกลุ่มเดียวกัน (สูงสุด ~240ms ไม่ให้รอนาน)
     const index = Array.prototype.indexOf.call(el.parentElement?.children || [], el);
     el.style.setProperty("--reveal-delay", `${Math.min(Math.max(index, 0), 6) * 40}ms`);

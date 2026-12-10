@@ -111,8 +111,10 @@ async function enterGuestPantryMode() {
   const reportLink = document.getElementById("pantry-report-link");
   if (reportLink) reportLink.style.display = "none";
 
-  document.getElementById("pantry-guest-banner").style.display = "flex";
-  document.getElementById("pantry-login-link").href = "login.html?next=pantry.html";
+  const guestBanner = document.getElementById("pantry-guest-banner");
+  if (guestBanner) guestBanner.style.display = "flex";
+  const loginLink = document.getElementById("pantry-login-link");
+  if (loginLink) loginLink.href = "login.html?next=pantry.html";
   document.getElementById("pantry-panel").style.display = "block";
   document.getElementById("add-item-btn").style.display = "inline-flex";
 
@@ -646,8 +648,10 @@ function openItemForm(item) {
   document.getElementById("item-name").value = item?.name || "";
   setChoice("item-type", itemType);
   setChoice("item-location", itemLocation);
-  document.getElementById("item-custom-type").value = item?.custom_type || "";
-  document.getElementById("item-custom-location").value = item?.custom_location || "";
+  const customTypeEl = document.getElementById("item-custom-type");
+  if (customTypeEl) customTypeEl.value = item?.custom_type || "";
+  const customLocEl = document.getElementById("item-custom-location");
+  if (customLocEl) customLocEl.value = item?.custom_location || "";
   toggleCustomField("item-custom-type", itemType === "other");
   toggleCustomField("item-custom-location", itemLocation === "other");
   document.getElementById("item-quantity").value = item ? formatQuantity(item.quantity) : "1";
@@ -659,11 +663,13 @@ function openItemForm(item) {
   document.getElementById("item-expiry").disabled = noExpiry;
   document.getElementById("item-note").value = item?.note || "";
   renderItemImagePreview();
-  clearExpiryOcrResult(); // อยู่ใน js/pantry-ocr.js
+  if (typeof clearExpiryOcrResult === "function") clearExpiryOcrResult(); // อยู่ใน js/pantry-ocr.js
 
   // ปุ่มลอยซ้อนกับปุ่มบันทึกบนมือถือ — ซ่อนระหว่างกรอกฟอร์ม
   document.getElementById("add-item-btn").style.display = "none";
   const section = document.getElementById("item-form-section");
+  section.classList.remove("reveal");
+  section.classList.add("is-visible");
   section.style.display = "block";
   section.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -808,10 +814,10 @@ async function handleSaveItem(e) {
   const note = document.getElementById("item-note").value.trim();
   const chosenType = getChoice("item-type") || "other";
   const chosenLocation = getChoice("item-location") || "other";
-  const customType =
-    chosenType === "other" ? document.getElementById("item-custom-type").value.trim() || null : null;
-  const customLocation =
-    chosenLocation === "other" ? document.getElementById("item-custom-location").value.trim() || null : null;
+  const customTypeEl = document.getElementById("item-custom-type");
+  const customLocEl = document.getElementById("item-custom-location");
+  const customType = chosenType === "other" && customTypeEl ? customTypeEl.value.trim() || null : null;
+  const customLocation = chosenLocation === "other" && customLocEl ? customLocEl.value.trim() || null : null;
   const payload = {
     name: document.getElementById("item-name").value.trim(),
     item_type: chosenType,
