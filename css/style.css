@@ -2698,3 +2698,57 @@ html[data-theme="dark"] .guest-banner {
   background: rgba(76, 163, 135, 0.14);
   border-color: var(--navy-100);
 }
+
+
+/* ============ Expense Paid Status & Slip Viewer ============ */
+
+.expense-card {
+  padding: 14px;
+}
+
+.expense-card.is-settled {
+  border-color: rgba(31, 122, 76, 0.28);
+  background: linear-gradient(180deg, var(--color-surface) 0%, rgba(31, 122, 76, 0.03) 100%);
+}
+
+.expense-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.expense-paid-time {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+}
+
+.slip-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md);
+  background: rgba(17, 22, 20, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.slip-modal-card {
+  width: 100%;
+  max-width: 420px;
+  max-height: 88vh;
+  overflow-y: auto;
+  animation: alert-in 0.3s var(--ease-out) both;
+}
+
+.slip-modal-card img {
+  display: block;
+  width: 100%;
+  max-height: 68vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-warm);
+}

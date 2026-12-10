@@ -11,6 +11,7 @@ const shoppingState = {
   restockItems: [],
   expenses: [],
   realtimeChannel: null,
+  pendingSlipTarget: null, // { mode: "single", expense } | { mode: "all" }
 };
 
 const SPLIT_OPTIONS = [
@@ -28,6 +29,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("promptpay-form").addEventListener("submit", handleGeneratePromptPay);
   document.getElementById("close-promptpay-btn").addEventListener("click", () => {
     document.getElementById("promptpay-card").style.display = "none";
+  });
+
+  document.getElementById("promptpay-slip-btn").addEventListener("click", () => {
+    triggerSlipUpload({ mode: "all" });
+  });
+  document.getElementById("promptpay-paid-btn").addEventListener("click", () => {
+    const activeShared = shoppingState.expenses.filter((e) => !e.settled && e.split_type === "shared");
+    if (activeShared.length > 0) markAllSharedSettled(activeShared);
+  });
+  document.getElementById("expense-slip-input").addEventListener("change", handleSlipFileSelected);
+  document.getElementById("close-slip-modal-btn").addEventListener("click", closeSlipModal);
+  document.getElementById("slip-modal").addEventListener("click", (e) => {
+    if (e.target.id === "slip-modal") closeSlipModal();
   });
 
   const addGuestMemberBtn = document.getElementById("add-guest-member-btn");
@@ -617,30 +631,159 @@ async function handleGeneratePromptPay(e) {
   outEl.style.display = "flex";
 }
 
-async function markAllSharedSettled(activeShared) {
-  if (!confirm(`ยืนยันเคลียร์ยอดรายการส่วนกลางทั้งหมด ${activeShared.length} รายการ?`)) return;
+async function markAllSharedSettled(activeShared, slipUrl = null, skipConfirm = false) {
+  if (!skipConfirm && !confirm(`ยืนยันเคลียร์ยอดรายการส่วนกลางทั้งหมด ${activeShared.length} รายการ?`)) return;
   const ids = new Set(activeShared.map((e) => e.id));
+  const now = new Date().toISOString();
+
   if (shoppingState.isGuest) {
-    const now = new Date().toISOString();
     saveGuestExpenses(
-      getGuestExpenses().map((e) => (ids.has(e.id) ? { ...e, settled: true, settled_at: now } : e))
+      getGuestExpenses().map((e) =>
+        ids.has(e.id)
+          ? { ...e, settled: true, settled_at: now, slip_url: slipUrl || e.slip_url || null }
+          : e
+      )
     );
     document.getElementById("promptpay-card").style.display = "none";
     await loadExpenses();
     return;
   }
 
-  const { error } = await supabaseClient
-    .from("shared_expenses")
-    .update({ settled: true, settled_at: new Date().toISOString() })
-    .in("id", Array.from(ids));
-
-  if (error) {
-    alert("อัปเดตไม่สำเร็จ กรุณาลองใหม่");
-    return;
+  for (const exp of activeShared) {
+    const changes = { settled: true, settled_at: now };
+    if (slipUrl) changes.note = attachSlipToNote(exp.note, slipUrl);
+    const { error } = await supabaseClient.from("shared_expenses").update(changes).eq("id", exp.id);
+    if (error) {
+      alert("อัปเดตไม่สำเร็จ กรุณาลองใหม่");
+      return;
+    }
   }
   document.getElementById("promptpay-card").style.display = "none";
   await loadExpenses();
+}
+
+// ============ จ่ายแล้วรายหัวข้อ + แนบสลิป + แสดงวันเวลาที่จ่าย ============
+
+function parseExpenseNote(exp) {
+  const raw = String(exp?.note || "");
+  const match = raw.match(/\[slip:([^\]]+)\]/);
+  const slipUrl = exp?.slip_url || (match ? match[1] : null);
+  const text = raw.replace(/\s*\[slip:[^\]]+\]\s*/g, " ").trim();
+  return { text, slipUrl };
+}
+
+function attachSlipToNote(existingNote, slipUrl) {
+  const cleaned = String(existingNote || "").replace(/\s*\[slip:[^\]]+\]\s*/g, " ").trim();
+  const tag = `[slip:${slipUrl}]`;
+  if (!cleaned) return tag.slice(0, 500);
+  const maxTextLen = Math.max(0, 500 - tag.length - 1);
+  return `${cleaned.slice(0, maxTextLen)} ${tag}`.trim();
+}
+
+function formatPaidTimestamp(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const datePart = d.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
+  const timePart = d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `${datePart} · ${timePart} น.`;
+}
+
+function triggerSlipUpload(target) {
+  shoppingState.pendingSlipTarget = target;
+  const input = document.getElementById("expense-slip-input");
+  input.value = "";
+  input.click();
+}
+
+async function handleSlipFileSelected(e) {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  const target = shoppingState.pendingSlipTarget;
+  shoppingState.pendingSlipTarget = null;
+  if (!file || !target) return;
+
+  let slipUrl = null;
+  try {
+    if (shoppingState.isGuest) {
+      const { base64, mimeType } = await resizeImageToBase64(file, 480, 0.72);
+      slipUrl = `data:${mimeType};base64,${base64}`;
+    } else {
+      slipUrl = await uploadProductImage(file);
+    }
+  } catch (err) {
+    console.error("slip upload error:", err);
+    alert("อัปโหลดรูปสลิปไม่สำเร็จ กรุณาลองใหม่");
+    return;
+  }
+
+  if (target.mode === "all") {
+    const activeShared = shoppingState.expenses.filter((x) => !x.settled && x.split_type === "shared");
+    if (activeShared.length > 0) {
+      await markAllSharedSettled(activeShared, slipUrl, true);
+    }
+  } else if (target.mode === "single" && target.expense) {
+    await markSingleExpensePaid(target.expense, slipUrl);
+  }
+}
+
+async function markSingleExpensePaid(exp, slipUrl = null) {
+  const now = new Date().toISOString();
+  if (shoppingState.isGuest) {
+    saveGuestExpenses(
+      getGuestExpenses().map((x) =>
+        x.id === exp.id
+          ? { ...x, settled: true, settled_at: now, slip_url: slipUrl || x.slip_url || null }
+          : x
+      )
+    );
+    await loadExpenses();
+    return;
+  }
+
+  const changes = { settled: true, settled_at: now };
+  if (slipUrl) changes.note = attachSlipToNote(exp.note, slipUrl);
+  const { error } = await supabaseClient.from("shared_expenses").update(changes).eq("id", exp.id);
+  if (error) {
+    alert("บันทึกสถานะไม่สำเร็จ กรุณาลองใหม่");
+    return;
+  }
+  await loadExpenses();
+}
+
+async function unmarkSingleExpensePaid(exp) {
+  if (!confirm(`เปลี่ยน "${exp.title}" กลับเป็นยังไม่จ่าย?`)) return;
+  if (shoppingState.isGuest) {
+    saveGuestExpenses(
+      getGuestExpenses().map((x) =>
+        x.id === exp.id ? { ...x, settled: false, settled_at: null } : x
+      )
+    );
+    await loadExpenses();
+    return;
+  }
+
+  const { error } = await supabaseClient
+    .from("shared_expenses")
+    .update({ settled: false, settled_at: null })
+    .eq("id", exp.id);
+  if (error) {
+    alert("อัปเดตไม่สำเร็จ");
+    return;
+  }
+  await loadExpenses();
+}
+
+function openSlipModal(title, paidTime, slipUrl) {
+  document.getElementById("slip-modal-title").textContent = `สลิป: ${title}`;
+  document.getElementById("slip-modal-meta").textContent = paidTime ? `บันทึกว่าจ่ายเมื่อ ${paidTime}` : "";
+  document.getElementById("slip-modal-img").src = slipUrl;
+  document.getElementById("slip-modal").style.display = "flex";
+}
+
+function closeSlipModal() {
+  document.getElementById("slip-modal").style.display = "none";
+  document.getElementById("slip-modal-img").src = "";
 }
 
 function renderExpenseList() {
@@ -657,8 +800,14 @@ function renderExpenseList() {
   list.className = "pantry-list";
 
   shoppingState.expenses.forEach((exp) => {
+    const { text: noteText, slipUrl } = parseExpenseNote(exp);
+    const paidTime = formatPaidTimestamp(exp.settled_at);
+
     const card = document.createElement("article");
-    card.className = `card shopping-row${exp.settled ? " is-checked" : ""}`;
+    card.className = `card expense-card${exp.settled ? " is-settled" : ""}`;
+
+    const topRow = document.createElement("div");
+    topRow.className = "expense-card-top";
 
     const body = document.createElement("div");
     body.className = "shopping-row-body";
@@ -678,13 +827,26 @@ function renderExpenseList() {
 
     if (exp.settled) {
       const donePill = document.createElement("span");
-      donePill.className = "status-pill status-none";
-      donePill.textContent = "เคลียร์แล้ว";
+      donePill.className = "status-pill status-ok";
+      donePill.textContent = "จ่ายแล้ว";
       meta.appendChild(donePill);
     }
 
     body.appendChild(meta);
-    card.appendChild(body);
+
+    if (exp.settled && paidTime) {
+      const timeLine = document.createElement("p");
+      timeLine.className = "expense-paid-time text-muted";
+      timeLine.textContent = `จ่ายเมื่อ ${paidTime}${slipUrl ? " · มีสลิปแนบ" : ""}`;
+      body.appendChild(timeLine);
+    } else if (noteText) {
+      const noteLine = document.createElement("p");
+      noteLine.className = "expense-paid-time text-muted";
+      noteLine.textContent = noteText;
+      body.appendChild(noteLine);
+    }
+
+    topRow.appendChild(body);
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
@@ -701,7 +863,59 @@ function renderExpenseList() {
       await supabaseClient.from("shared_expenses").delete().eq("id", exp.id);
       await loadExpenses();
     });
-    card.appendChild(delBtn);
+    topRow.appendChild(delBtn);
+    card.appendChild(topRow);
+
+    // แถบปุ่มจัดการสถานะจ่ายเงินรายหัวข้อ (เฉพาะรายการหารร่วมกัน หรือรายการที่มีสลิปแล้ว)
+    if (exp.split_type === "shared" || slipUrl) {
+      const actionBar = document.createElement("div");
+      actionBar.className = "item-actions";
+
+      if (!exp.settled) {
+        const paidBtn = document.createElement("button");
+        paidBtn.type = "button";
+        paidBtn.className = "btn btn-secondary btn-small";
+        paidBtn.appendChild(icon("check", { size: 16 }));
+        paidBtn.appendChild(document.createTextNode("กดจ่ายแล้ว"));
+        paidBtn.addEventListener("click", () => markSingleExpensePaid(exp));
+        actionBar.appendChild(paidBtn);
+
+        const slipBtn = document.createElement("button");
+        slipBtn.type = "button";
+        slipBtn.className = "btn btn-secondary btn-small";
+        slipBtn.appendChild(icon("image", { size: 16 }));
+        slipBtn.appendChild(document.createTextNode("แนบสลิป & จ่ายแล้ว"));
+        slipBtn.addEventListener("click", () => triggerSlipUpload({ mode: "single", expense: exp }));
+        actionBar.appendChild(slipBtn);
+      } else {
+        if (slipUrl) {
+          const viewSlipBtn = document.createElement("button");
+          viewSlipBtn.type = "button";
+          viewSlipBtn.className = "btn btn-secondary btn-small";
+          viewSlipBtn.appendChild(icon("image", { size: 16 }));
+          viewSlipBtn.appendChild(document.createTextNode("ดูสลิปโอนเงิน"));
+          viewSlipBtn.addEventListener("click", () => openSlipModal(exp.title, paidTime, slipUrl));
+          actionBar.appendChild(viewSlipBtn);
+        } else {
+          const addSlipBtn = document.createElement("button");
+          addSlipBtn.type = "button";
+          addSlipBtn.className = "btn btn-secondary btn-small";
+          addSlipBtn.appendChild(icon("image", { size: 16 }));
+          addSlipBtn.appendChild(document.createTextNode("แนบสลิปเพิ่ม"));
+          addSlipBtn.addEventListener("click", () => triggerSlipUpload({ mode: "single", expense: exp }));
+          actionBar.appendChild(addSlipBtn);
+        }
+
+        const undoBtn = document.createElement("button");
+        undoBtn.type = "button";
+        undoBtn.className = "text-btn";
+        undoBtn.textContent = "เปลี่ยนเป็นยังไม่จ่าย";
+        undoBtn.addEventListener("click", () => unmarkSingleExpensePaid(exp));
+        actionBar.appendChild(undoBtn);
+      }
+
+      card.appendChild(actionBar);
+    }
 
     list.appendChild(card);
   });
